@@ -5,7 +5,7 @@ status: In Progress
 assignee:
   - '@claude'
 created_date: '2026-12-10 15:44'
-updated_date: '2026-12-10 16:03'
+updated_date: '2026-12-10 16:06'
 labels:
   - sync
   - bug
@@ -31,7 +31,7 @@ Upgrading 0.3.4 to 0.4.0 on Jira Cloud (MCP Atlassian 0.23.1 to 0.24.10) reporte
 - [x] #8 Backlog-side comparisons stay exact: a formatting-only edit made in the task file is still pushed
 - [x] #9 --force keeps its meaning: pull --force and push --force write whatever the chosen side holds
 - [ ] #10 Checked on an upgraded project: sync --all --dry-run reports the formatting-only tasks as Rebaselined and pulls only the tasks Jira really changed
-- [ ] #11 CHANGELOG 0.4.1 entry corrects 0.4.0's upgrade note; docs updated; bun test, check, check:types and check:dist pass
+- [x] #11 CHANGELOG 0.4.1 entry corrects 0.4.0's upgrade note; docs updated; bun test, check, check:types and check:dist pass
 <!-- AC:END -->
 
 ## Implementation Plan
