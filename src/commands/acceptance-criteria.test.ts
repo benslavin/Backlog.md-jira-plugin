@@ -273,7 +273,7 @@ describe("recorded criteria round trips", () => {
 				expect(state.rebaseline).toBeFalsy();
 			});
 
-			it(`${name} (${side}): a criterion edited in Jira reaches the task, the others keep their ticks`, () => {
+			it(`${name} (${side}): a criterion edited in Jira reaches the task, every tick kept`, () => {
 				const task = makeTask(name);
 				const snapshots = pushedSnapshots(task, record.read);
 				const lastText = readAcceptanceCriteria(record.read).criteria[1].text;
@@ -286,7 +286,8 @@ describe("recorded criteria round trips", () => {
 					first,
 					[
 						`${readAcceptanceCriteria(record.read).criteria[1].text} Edited`,
-						side === "server" ? second[1] : false,
+						// Unknown ticks: kept by position (TASK-375)
+						second[1],
 					],
 				]);
 			});

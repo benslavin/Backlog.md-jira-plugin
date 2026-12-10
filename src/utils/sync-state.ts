@@ -521,11 +521,14 @@ export function applyMappingDirections(
 	}
 	if (changed.jiraChanged) {
 		const keys = changedKeys(current.jira, jiraSnapshot, "words");
+		const base = parseSnapshotPayload(jiraSnapshot);
 		if (
 			keys?.length === 0 &&
-			(changedKeys(current.jira, jiraSnapshot)?.length ?? 0) > 0
+			base &&
+			computeHash(current.jira) !== computeHash(base as NormalizedPayload)
 		) {
-			// Read in another formatting, but the same words
+			// Read in another formatting, but the same words (a criterion
+			// whose key is the same, such as `-text-` and `text`, included)
 			result.jiraReread = true;
 		}
 		if (keys?.every((k) => directions.get(k) === "push")) {
@@ -566,4 +569,39 @@ export function canAutoResolveConflict(
 	);
 
 	return { canResolve: false };
+}
+
+/**
+ * Fields each side changed since its snapshot, for diagnostics (sync -v):
+ * the Backlog side compared exactly, the Jira side by its words, as
+ * classifySyncState compares them, plus the Jira fields only read
+ * differently (same words, other text). A side without a readable snapshot
+ * is null.
+ */
+export function changedFieldsSinceSnapshots(
+	current: { backlog: NormalizedPayload; jira: NormalizedPayload },
+	snapshots: { backlog?: Snapshot | null; jira?: Snapshot | null },
+): {
+	backlog: string[] | null;
+	jira: string[] | null;
+	jiraReadDifferently: string[];
+} {
+	const base = (snapshot?: Snapshot | null) =>
+		snapshot ? parseSnapshotPayload(snapshot) : null;
+	const backlogBase = base(snapshots.backlog);
+	const jiraBase = base(snapshots.jira);
+	const jira = jiraBase
+		? comparePayloads(current.jira, jiraBase as NormalizedPayload, "words")
+		: null;
+	return {
+		backlog: backlogBase
+			? comparePayloads(current.backlog, backlogBase as NormalizedPayload)
+			: null,
+		jira,
+		jiraReadDifferently: jiraBase
+			? comparePayloads(current.jira, jiraBase as NormalizedPayload).filter(
+					(f) => !jira?.includes(f),
+				)
+			: [],
+	};
 }

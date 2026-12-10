@@ -1,0 +1,25 @@
+{
+	"cases": {
+		"done-and-todo": {
+			"wiki": "Some text.\n\nAcceptance Criteria:\n* -Done one.-\n* Not yet.",
+			"read": {
+				"0.23.1": "Some text.\n\nAcceptance Criteria:\n- -Done one.-\n- Not yet.",
+				"0.24.10": "Some text.\n\nAcceptance Criteria:\n- -Done one.-\n- Not yet."
+			}
+		},
+		"done-inline-code": {
+			"wiki": "Some text.\n\nAcceptance Criteria:\n* -{{feature-flag}} is Active in staging-\n* -Second one-",
+			"read": {
+				"0.23.1": "Some text.\n\nAcceptance Criteria:\n- -`feature-flag` is Active in staging-\n- -Second one-",
+				"0.24.10": "Some text.\n\nAcceptance Criteria:\n- -`feature-flag` is Active in staging-\n- -Second one-"
+			}
+		},
+		"done-multi-node": {
+			"wiki": "Some text.\n\nAcceptance Criteria:\n* -{{feature-flag}}-* - is Active in staging-\n* -Second one-",
+			"read": {
+				"0.23.1": "Some text.\n\nAcceptance Criteria:\n  - -`feature-flag`-** - is Active in staging-\n- -Second one-",
+				"0.24.10": "Some text.\n\nAcceptance Criteria:\n- -`feature-flag`-* - is Active in staging-\n- -Second one-"
+			}
+		}
+	}
+}

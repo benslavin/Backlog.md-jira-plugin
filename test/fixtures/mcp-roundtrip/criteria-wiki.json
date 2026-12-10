@@ -1,0 +1,5 @@
+{
+	"done-and-todo": "Some text.\n\nAcceptance Criteria:\n* -Done one.-\n* Not yet.",
+	"done-inline-code": "Some text.\n\nAcceptance Criteria:\n* -{{feature-flag}} is Active in staging-\n* -Second one-",
+	"done-multi-node": "Some text.\n\nAcceptance Criteria:\n* -{{feature-flag}}-* - is Active in staging-\n* -Second one-"
+}

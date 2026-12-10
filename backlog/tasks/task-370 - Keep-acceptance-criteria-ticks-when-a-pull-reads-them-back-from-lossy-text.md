@@ -5,7 +5,7 @@ status: In Progress
 assignee:
   - '@claude'
 created_date: '2026-12-10 14:01'
-updated_date: '2026-12-10 14:54'
+updated_date: '2026-12-10 17:18'
 labels:
   - sync
   - bug
@@ -77,4 +77,7 @@ On a project with Done tasks whose criteria are all ticked, on the 0.24.10 image
 
 ## Follow-up found
 On Server/Data Center a pull writes `Implementation Plan:`/`Implementation Notes:` into the task description: `stripAcceptanceCriteriaFromDescription` removes only the criteria block. Pre-existing, not changed here.
+
+## AC #7 (stray `-`): origin found in TASK-375 (hypothesis, not checked)
+Jira Cloud's REST v2 (which `jira_get_issue` reads) renders the stored ADF as wiki markup, and Atlassian's published ADF-to-wiki encoder (`@atlaskit/editor-wikimarkup-transformer` 12.2.4, `encoder/nodes/taskItem.js`) writes a DONE task item as strikethrough, `* -text-`, and a TODO item as `* text`. MCP Atlassian's `clean_jira_text` (0.23.1 and 0.24.10 alike) leaves wiki strikethrough as is, so a ticked criterion reads back as `- -text-` (recorded in test/fixtures/mcp-roundtrip/criteria-wiki-read.json). Earlier extractors kept the dash on one side, hence the trailing `-` (0.4.0 stored `text-`). Not checked: that Jira Cloud's v2 renderer is this encoder is inferred, not observed. To confirm: `jira_get_issue` on an issue with one ticked and one unticked criterion; the ticked one reads `- -text-`, the unticked `- text`. TASK-375 ignores the dashes either way.
 <!-- SECTION:NOTES:END -->

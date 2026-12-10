@@ -23,6 +23,7 @@ import {
 	type NormalizedPayload,
 	normalizeBacklogTask,
 	normalizeJiraIssue,
+	sameMappedValue,
 } from "./normalizer.ts";
 import {
 	PARENT_PAYLOAD_KEY,
@@ -477,13 +478,29 @@ export interface MappedFieldState {
 	issue: JiraIssue;
 }
 
+/**
+ * Whether each side changed a mapped field since its snapshot, and whether
+ * the sides differ. As for descriptions, a text value Jira reads back in
+ * another formatting is not a Jira change, and the sides are compared by
+ * their words unless the task changed the value (see sameMappedValue).
+ */
 function sideChanges(state: MappedFieldState, target: string) {
 	const backlogNow = payloadValue(state.current.backlog, target);
 	const jiraNow = payloadValue(state.current.jira, target);
+	const backlogChanged =
+		backlogNow !== payloadValue(state.base.backlog, target);
 	return {
-		backlogChanged: backlogNow !== payloadValue(state.base.backlog, target),
-		jiraChanged: jiraNow !== payloadValue(state.base.jira, target),
-		differ: backlogNow !== jiraNow,
+		backlogChanged,
+		jiraChanged: !sameMappedValue(
+			jiraNow,
+			payloadValue(state.base.jira, target),
+			"words",
+		),
+		differ: !sameMappedValue(
+			backlogNow,
+			jiraNow,
+			backlogChanged ? "exact" : "words",
+		),
 	};
 }
 

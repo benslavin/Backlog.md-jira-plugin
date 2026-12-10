@@ -50,7 +50,11 @@ import {
 	planSprintMerge,
 	type SprintSyncContext,
 } from "../utils/sprint-sync.ts";
-import { classifySyncState, type SyncState } from "../utils/sync-state.ts";
+import {
+	changedFieldsSinceSnapshots,
+	classifySyncState,
+	type SyncState,
+} from "../utils/sync-state.ts";
 import { pull } from "./pull.ts";
 import { push } from "./push.ts";
 import {
@@ -97,6 +101,26 @@ export interface SyncResult {
 	hints?: string[];
 	/** Problems that did not fail a task (e.g. sprint milestone updates) */
 	warnings?: string[];
+	/**
+	 * Per task pushed, pulled, in conflict or rebaselined: the fields that
+	 * made it so (printed by sync --verbose)
+	 */
+	changes: SyncTaskChange[];
+}
+
+/** Why sync pushes, pulls, rebaselines or reports a conflict for a task */
+export interface SyncTaskChange {
+	taskId: string;
+	jiraKey: string;
+	action: "push" | "pull" | "conflict" | "rebaseline";
+	/** Fields changed in Backlog since its snapshot (null: no snapshot) */
+	backlogFields: string[] | null;
+	/** Fields changed in Jira since its snapshot, by words (null: no snapshot) */
+	jiraFields: string[] | null;
+	/** Jira fields with the same words as the snapshot but read differently */
+	jiraReadDifferently: string[];
+	/** Fields changed on both sides to different values (conflicts) */
+	conflictFields?: string[];
 }
 
 export interface Conflict {
@@ -202,6 +226,7 @@ export async function sync(options: SyncOptions = {}): Promise<SyncResult> {
 		readerRebaselined: [],
 		hints: [],
 		warnings: [],
+		changes: [],
 	};
 
 	let sprints: SprintSyncContext | null = null;
@@ -239,6 +264,7 @@ export async function sync(options: SyncOptions = {}): Promise<SyncResult> {
 						sprints,
 						parents,
 						dryRun: options.dryRun || false,
+						changes: result.changes,
 					});
 
 					if (outcome.type === "synced") {
@@ -324,6 +350,38 @@ export async function sync(options: SyncOptions = {}): Promise<SyncResult> {
 	return result;
 }
 
+/**
+ * One line per task sync pushes, pulls, rebaselines or reports in conflict,
+ * naming the fields behind it (sync --verbose)
+ */
+export function formatSyncChanges(changes: SyncTaskChange[]): string[] {
+	const list = (fields: string[] | null) =>
+		fields === null
+			? "no snapshot"
+			: fields.length > 0
+				? fields.join(", ")
+				: "none";
+	return [...changes]
+		.sort((a, b) =>
+			a.taskId.localeCompare(b.taskId, undefined, { numeric: true }),
+		)
+		.map((change) => {
+			const parts = [
+				`Backlog: ${list(change.backlogFields)}`,
+				`Jira: ${list(change.jiraFields)}`,
+			];
+			if (change.jiraReadDifferently.length > 0) {
+				parts.push(
+					`Jira read differently: ${change.jiraReadDifferently.join(", ")}`,
+				);
+			}
+			if (change.conflictFields) {
+				parts.push(`both: ${list(change.conflictFields)}`);
+			}
+			return `  ${formatIdPair(change.taskId, change.jiraKey)} ${change.action} (${parts.join("; ")})`;
+		});
+}
+
 /** Skip reason of a task whose matching content was rebaselined */
 export const REBASELINED = "Matching content; snapshots refreshed";
 
@@ -355,6 +413,8 @@ async function syncTask(
 		sprints: SprintSyncContext | null;
 		parents?: ParentSyncContext | null;
 		dryRun: boolean;
+		/** Collects why each task is pushed, pulled or in conflict */
+		changes?: SyncTaskChange[];
 	},
 ): Promise<
 	| { type: "synced"; direction: "push" | "pull" | "none" }
@@ -408,11 +468,34 @@ async function syncTask(
 
 	logger.debug({ taskId, state: state.state }, "Sync state classified");
 
+	// The fields behind the decision, for sync --verbose
+	const record = (
+		action: SyncTaskChange["action"],
+		conflictFields?: string[],
+	): void => {
+		const fields = changedFieldsSinceSnapshots(
+			{ backlog: backlogPayload, jira: jiraPayload },
+			snapshots,
+		);
+		const change: SyncTaskChange = {
+			taskId,
+			jiraKey: mapping.jiraKey,
+			action,
+			backlogFields: fields.backlog,
+			jiraFields: fields.jira,
+			jiraReadDifferently: fields.jiraReadDifferently,
+			...(conflictFields ? { conflictFields } : {}),
+		};
+		context.changes?.push(change);
+		logger.info(change, "Sync decision");
+	};
+
 	// Handle based on state
 	switch (state.state) {
 		case "InSync":
 			// A Jira parent linked to a task since the last sync is pulled
 			if (parents && parentNeedsPull(parents, task, issue, snapshots.backlog)) {
+				record("pull");
 				if (!dryRun) {
 					assertSucceeded(
 						await pull({
@@ -427,6 +510,7 @@ async function syncTask(
 			}
 			if (state.rebaseline) {
 				// Same content on both sides: only the snapshots were stale
+				record("rebaseline");
 				if (!dryRun) {
 					recordMatchingSnapshots(store, taskId, {
 						backlog: backlogPayload,
@@ -445,6 +529,7 @@ async function syncTask(
 
 		case "NeedsPush":
 			// Backlog changed, push to Jira
+			record("push");
 			if (!dryRun) {
 				assertSucceeded(
 					await push({
@@ -459,6 +544,7 @@ async function syncTask(
 
 		case "NeedsPull":
 			// Jira changed, pull to Backlog
+			record("pull");
 			if (!dryRun) {
 				assertSucceeded(
 					await pull({
@@ -482,18 +568,23 @@ async function syncTask(
 				frontmatter,
 				issue,
 			};
+			const fields = [
+				...detectBuiltinFieldConflicts(mappedState, task, fieldMappings),
+				...detectMappedFieldConflicts(mappedState, fieldMappings),
+				...[
+					detectSprintConflict(mappedState, sprints),
+					detectParentConflict(mappedState, parents),
+				].filter((c): c is NonNullable<typeof c> => c !== null),
+			];
+			record(
+				"conflict",
+				fields.map((f) => f.field),
+			);
 			return await resolveConflict(
 				{
 					taskId,
 					jiraKey: mapping.jiraKey,
-					fields: [
-						...detectBuiltinFieldConflicts(mappedState, task, fieldMappings),
-						...detectMappedFieldConflicts(mappedState, fieldMappings),
-						...[
-							detectSprintConflict(mappedState, sprints),
-							detectParentConflict(mappedState, parents),
-						].filter((c): c is NonNullable<typeof c> => c !== null),
-					],
+					fields,
 					backlogTask: task,
 					jiraIssue: issue,
 					baseBacklog: snapshots.backlog
@@ -591,7 +682,12 @@ async function resolveConflict(
 		context;
 
 	logger.info(
-		{ taskId: conflict.taskId, strategy, fieldCount: conflict.fields.length },
+		{
+			taskId: conflict.taskId,
+			strategy,
+			fieldCount: conflict.fields.length,
+			fields: conflict.fields.map((f) => f.field),
+		},
 		"Resolving conflict",
 	);
 

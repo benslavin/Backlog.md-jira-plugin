@@ -43,6 +43,25 @@ description as push writes it, criteria as `- [x]`/`- [ ]` task items):
 This writes /w/criteria-0.24.10.json, which the acceptance-criteria*.test.ts
 files in src/commands check: for each side, what is stored, what is read
 back, and what is read back after that read is pushed again.
+
+Jira Cloud's REST v2 rendering of task items is recorded from
+criteria-wiki.json: wiki markup as Atlassian's ADF-to-wiki encoder
+(@atlaskit/editor-wikimarkup-transformer, encoder/nodes/taskItem) writes a
+task list, a DONE item as strikethrough (`* -text-`) and a TODO item as a
+bullet (`* text`). The wiki is written by hand from that encoder's source,
+since only a live Jira renders it; the readings are MCP Atlassian's own:
+
+  for image in \
+    ghcr.io/sooperset/mcp-atlassian@sha256:5b7c9b64d4eb3210cab74be8bf3e6aeea9ed14f3042dc59ba5c5287bd4dbe466 \
+    ghcr.io/sooperset/mcp-atlassian:0.24.10; do
+    docker run --rm -v "$PWD/test/fixtures/mcp-roundtrip:/w" --entrypoint python \
+      "$image" -I /w/generate.py wiki-render
+  done
+
+This writes /w/criteria-wiki-read.json with each image's reading (0.23.1
+reports 0.0.0, recorded as "0.23.1"), which
+src/commands/acceptance-criteria-dashes-sync.test.ts and
+src/utils/criteria-from-jira.test.ts check.
 """
 
 import importlib.metadata
@@ -118,9 +137,35 @@ def record_criteria():
         f.write("\n")
 
 
+def record_wiki_render():
+    with open(f"{DIR}/criteria-wiki.json") as f:
+        rendered = json.load(f)
+    try:
+        installed = importlib.metadata.version("mcp-atlassian")
+    except importlib.metadata.PackageNotFoundError:
+        installed = "0.0.0"
+    release = "0.23.1" if installed == "0.0.0" else installed
+    path = f"{DIR}/criteria-wiki-read.json"
+    try:
+        with open(path) as f:
+            recorded = json.load(f)
+    except FileNotFoundError:
+        recorded = {"cases": {}}
+    for name, wiki in rendered.items():
+        case = recorded["cases"].setdefault(name, {})
+        case["wiki"] = wiki
+        case.setdefault("read", {})[release] = read_server(wiki)
+    with open(path, "w") as f:
+        json.dump(recorded, f, indent="\t", ensure_ascii=False)
+        f.write("\n")
+
+
 def main(mode):
     if mode == "criteria":
         record_criteria()
+        return
+    if mode == "wiki-render":
+        record_wiki_render()
         return
     with open(f"{DIR}/descriptions.json") as f:
         descriptions = json.load(f)

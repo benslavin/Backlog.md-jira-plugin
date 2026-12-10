@@ -19,7 +19,7 @@ import { formatImportedLines, pull } from "./commands/pull.ts";
 import { push } from "./commands/push.ts";
 import { registerResolveCommand } from "./commands/resolve.ts";
 import { registerStatusCommand } from "./commands/status.ts";
-import { sync } from "./commands/sync.ts";
+import { formatSyncChanges, sync } from "./commands/sync.ts";
 import { registerViewCommand } from "./commands/view.ts";
 import { watch } from "./commands/watch.ts";
 
@@ -319,6 +319,12 @@ program
 			console.log(`  Skipped: ${result.skipped.length}`);
 			if (result.rebaselined.length > 0) {
 				console.log(formatRebaselined(result, options.dryRun));
+			}
+			if (options.verbose && result.changes.length > 0) {
+				console.log("\nChanged fields:");
+				for (const line of formatSyncChanges(result.changes)) {
+					console.log(line);
+				}
 			}
 			if (result.conflicts.length > 0) {
 				console.log("\nConflicts:");

@@ -45,8 +45,8 @@ When pushing a task to Jira:
 
 When pulling a Jira issue to Backlog:
 1. The "Acceptance Criteria:" section is extracted from the Jira description (see [Reading criteria back from Jira](#reading-criteria-back-from-jira))
-2. Criteria are matched with the task's by text. When they all match, only ticks Jira's text carries are checked or unchecked (`--check-ac` / `--uncheck-ac`); nothing is removed or re-added
-3. When criteria were added, removed or edited in Jira, the task's criteria are replaced by Jira's. A criterion whose text is unchanged keeps the task's text and, when Jira's text cannot carry ticks, the task's tick
+2. Criteria are matched with the task's (see [Matching criteria and keeping ticks](#matching-criteria-and-keeping-ticks)). When they all match, only ticks Jira's text carries are checked or unchecked (`--check-ac` / `--uncheck-ac`); nothing is removed or re-added
+3. When criteria were added, removed or edited in Jira, the task's criteria are replaced by Jira's. A criterion matching one of the task's keeps the task's text, and, when Jira's text cannot carry ticks, every criterion keeps the task's tick: only one Jira added arrives unticked
 4. The description is updated without the AC section (AC stored separately)
 
 ### Reading criteria back from Jira
@@ -58,15 +58,27 @@ Push writes the criteria as a Markdown task list, and Jira stores the ticks (a t
 | Markdown task items | `- [x] Done one.` / `- [ ] Not yet.` | read |
 | Server/Data Center (wiki converted to Markdown) | `- x Done one.` / `-   Not yet.` | read |
 | Plain bullets | `- Done one.` | not carried |
+| Jira Cloud (`jira_get_issue`, REST v2) | `- -Done one.-` (ticked) / `- Not yet.` | not carried |
 | Jira Cloud (`adf_to_text`) | `Done one.` on a line of its own, no bullet | not carried |
+
+On Jira Cloud, `jira_get_issue` reads the description through REST v2, where Jira renders the stored document as wiki markup. Atlassian's ADF-to-wiki encoder writes a ticked task item as strikethrough (`* -Done one.-`) and an unticked one as a plain bullet (`* Not yet.`), and MCP Atlassian (0.23.1 and 0.24.10 alike) reads them back as `- -Done one.-` and `- Not yet.`. The dashes are formatting, not part of the criterion: a single `-` directly against either end of the text is ignored (`-text-`, `-text`, `text-` and `text` are the same criterion), and dropped from a criterion Jira adds. A `- ` list marker (a dash and a space), `--flag` and dashes inside the text (`well-known`) are kept. The ticks are still treated as unknown, since a criterion struck through in Jira's editor reads the same.
 
 On Jira Cloud, `adf_to_text` also joins every block with a single newline, so the criteria section ends at the next section heading (`Implementation Plan:`, `Implementation Notes:`) rather than at a blank line, and a criterion with inline code, bold or a link comes back split over several lines, which are joined again.
 
 **Tick state is not read back from text that cannot carry it, and the task's ticks are kept.** Ticks are then not compared at all: a tick-only difference is never a Jira-side change, so `sync --strategy prefer-jira` and `pull` leave the task's ticks alone. Tick criteria in Backlog (`backlog task edit <id> --check-ac <n>`): a tick changed in Backlog is still detected and pushed. Criteria text added, removed or edited in Jira still reaches the task.
 
-Criteria are matched by text with whitespace collapsed and without a trailing `-` (so `Done one -` matches `Done one`). Against Jira Cloud text, inline code and bold markers and link targets are ignored too, as that text cannot carry them.
+Criteria are matched by text with whitespace collapsed and without the dashes above (so `Done one -` and `-Done one-` match `Done one`). Against Jira Cloud text, inline code and bold markers and link targets are ignored too, as that text cannot carry them.
 
-To decide whether Jira changed its criteria (or its description) since the last sync, they are compared with the Jira snapshot by their words: bold and italic markers of any count (`**Label*` and `****Label**` alike), `{{code}}` against `` `code` ``, table cell padding, list markers and indentation, and blank lines are ignored, while `_` inside a word (`snake_case`) is kept. A criterion MCP Atlassian only reads back in another formatting, as after an upgrade of the pinned release, is therefore not pulled, and when Jira does add, remove or edit a criterion, the criteria it still holds keep the task's text. The comparison only decides: criteria written to the task are Jira's text, and `pull --force` writes Jira's text whatever the formatting. Criteria edited in Backlog are compared exactly, so a formatting-only edit is still pushed.
+### Matching criteria and keeping ticks
+
+Every pull path (`pull`, `pull --import` of a linked task, `sync`, `sync --strategy prefer-jira`, and a conflict resolved for Jira, by strategy or in the prompt) builds the task's criteria the same way, from Jira's list:
+
+1. Each Jira criterion is matched to one of the task's, each used once: by text, then by words (ignoring formatting, as below), then, when both lists hold as many criteria, the remaining ones in order (a criterion reworded in Jira).
+2. When Jira's text cannot carry ticks, each criterion takes the tick of the task criterion it matches. Only a criterion with no match, which Jira added, arrives unticked: **a pull never unticks a criterion because Jira cannot show its tick.** Ticks Jira's text does carry (Markdown task items, the Server/Data Center form) are taken from Jira.
+3. A criterion matched by text or by words keeps the task's text; one matched only by its position (reworded) takes Jira's. `pull --force` writes Jira's text for criteria matched by words too.
+
+
+To decide whether Jira changed its criteria (or its description, or a text field mapped with `fieldMappings`, such as `comment`) since the last sync, they are compared with the Jira snapshot by their words: bold and italic markers of any count (`**Label*` and `****Label**` alike), escaped ones (`\*\*text\*\*` and `\_\_text\_\_`), `{{code}}` against `` `code` ``, table cell padding, list markers and indentation, the dashes around a criterion, and blank lines are ignored, while `_` inside a word (`snake_case`) is kept. Mapped lists (labels, multi-option fields) are compared exactly. A criterion MCP Atlassian only reads back in another formatting, as after an upgrade of the pinned release, is therefore not pulled, and when Jira does add, remove or edit a criterion, the criteria it still holds keep the task's text. The comparison only decides: nothing normalized is written, and `pull --force` writes Jira's text whatever the formatting. Criteria edited in Backlog are compared exactly, so a formatting-only edit is still pushed.
 
 ### Bidirectional Sync
 
@@ -74,6 +86,23 @@ The sync command uses the same logic as push/pull depending on which side change
 - If only Backlog changed: Push AC to Jira
 - If only Jira changed: Pull AC from Jira
 - If both changed: Conflict resolution applies (based on strategy)
+
+`backlog-jira sync --dry-run -v` lists, for each task it would push, pull, rebaseline or report as a conflict, the fields changed in Backlog, the fields changed in Jira (by their words), the Jira fields only read differently, and for conflicts the fields changed on both sides:
+
+```
+Changed fields:
+  TASK-12 ⇄ PROJ-77 pull (Backlog: none; Jira: acceptanceCriteria)
+  TASK-14 ⇄ PROJ-80 rebaseline (Backlog: none; Jira: none; Jira read differently: acceptanceCriteria)
+```
+
+### Criteria an earlier version left in Jira or in the task
+
+0.4.1 and earlier did not ignore the dashes Jira Cloud wraps ticked criteria in, so a pull could rewrite a Done task's criteria as `-text` (or `text-`), unticked. Upgrading does not undo that, since the damaged text now matches Jira's reading:
+
+1. Restore the task's criteria: from git (`git log -p -- backlog/tasks` shows the pull's change), or re-enter them with `backlog task edit` (`--remove-ac`, `--ac`, `--check-ac`).
+2. Push: `backlog-jira push TASK-12`. If the damaged criteria were already pushed, Jira holds them with literal dashes; `backlog-jira push --force TASK-12` rewrites the issue's whole description (description, acceptance criteria, implementation plan and notes) from the task, whatever the sync state. Like any edit, it notifies the issue's watchers.
+
+Criteria that only read back as `-text-` need nothing: that is Jira's rendering of a ticked item, not text stored in Jira.
 
 ## Edge Cases
 
@@ -120,8 +149,8 @@ All variations are recognized.
 
 On pull:
 1. Compare AC lists between Backlog and Jira by text
-2. If only ticks differ, check or uncheck them (when Jira's text carries ticks)
-3. If texts differ, remove all Backlog AC and add Jira's, keeping the task's text and tick for criteria whose text is unchanged
+2. Build the task's criteria from Jira's with `criteriaFromJira` (src/utils/normalizer.ts), which matches them and never unticks one for unknown ticks
+3. If only ticks differ, check or uncheck them; if texts differ, remove all Backlog AC and add the new list
 
 ### Future Enhancements
 
@@ -186,10 +215,11 @@ Acceptance Criteria:
 ## Limitations
 
 1. **No partial sync**: AC text changes result in full replacement (tick-only changes do not)
-2. **Ticks from Jira Cloud**: a criterion ticked or unticked in Jira Cloud's UI does not reach the task, as the description text MCP Atlassian returns does not carry ticks. Tick criteria in Backlog
-3. **Numbering lost**: AC numbers (#1, #2) in Backlog not preserved in Jira
-4. **Order dependency**: AC must appear in same order to avoid unnecessary updates
-5. **Text-only**: No support for rich formatting in AC text
+2. **Ticks from Jira Cloud**: a criterion ticked or unticked in Jira Cloud's UI does not reach the task, as the description text MCP Atlassian returns does not carry ticks. Tick criteria in Backlog. A criterion reworded in Jira keeps the tick at its position, and one Jira adds arrives unticked
+3. **Leading dashes**: a criterion Jira adds beginning with a single `-` against its first word (`-v prints the version`) arrives without it, as that dash cannot be told from Jira Cloud's strikethrough
+4. **Numbering lost**: AC numbers (#1, #2) in Backlog not preserved in Jira
+5. **Order dependency**: AC must appear in same order to avoid unnecessary updates
+6. **Text-only**: No support for rich formatting in AC text
 
 ## Testing
 

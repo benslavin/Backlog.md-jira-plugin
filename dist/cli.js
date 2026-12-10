@@ -29300,7 +29300,7 @@ function joinTextNodeLines(lines) {
   return joined;
 }
 function cleanCriterionText(text) {
-  return text.trim().replace(/(?:\s*-)+$/, "").trim();
+  return text.trim().replace(/(?:\s*-)+$/, "").replace(/^-(?=[^\s-])/, "").trim();
 }
 function readAcceptanceCriteria(description) {
   const section = acceptanceCriteriaLines(description);
@@ -29382,6 +29382,53 @@ function criteriaDiffer(backlog, jira, backlogBase, formatting = "exact") {
     return true;
   return ticksUnknown(jira) && !!backlogBase && ticksChanged(backlog, backlogBase);
 }
+function criteriaFromJira(task, read, options = {}) {
+  const jira = read.criteria;
+  const unknown = !read.ticksKnown;
+  const pairs = [];
+  const used = new Set;
+  for (const formatting of ["exact", "words"]) {
+    const key = (text) => criterionMatchKey(text, unknown, formatting);
+    const taskKeys = task.map((ac) => key(ac.text));
+    jira.forEach((ac, i) => {
+      if (pairs[i])
+        return;
+      const jiraKey = key(ac.text);
+      const index = taskKeys.findIndex((k, t) => !used.has(t) && k === jiraKey);
+      if (index < 0)
+        return;
+      used.add(index);
+      pairs[i] = { index, by: formatting === "exact" ? "text" : "words" };
+    });
+  }
+  if (jira.length === task.length) {
+    const rest = task.map((_, t) => t).filter((t) => !used.has(t));
+    jira.forEach((_, i) => {
+      if (pairs[i])
+        return;
+      const index = rest.shift();
+      if (index !== undefined)
+        pairs[i] = { index, by: "order" };
+    });
+  }
+  return jira.map((ac, i) => {
+    const pair = pairs[i];
+    const kept = pair ? task[pair.index] : undefined;
+    const keepText = pair?.by === "text" || pair?.by === "words" && !options.jiraText;
+    return {
+      text: kept && keepText ? kept.text : ac.text,
+      checked: unknown ? kept?.checked ?? false : ac.checked
+    };
+  });
+}
+function sameMappedValue(a, b, formatting = "exact") {
+  if (a === b)
+    return true;
+  if (formatting === "exact" || MAPPED_LIST.test(a) || MAPPED_LIST.test(b)) {
+    return false;
+  }
+  return sameDescriptionWords(a, b);
+}
 function ticksChanged(current, base) {
   const baseTicks = new Map;
   for (const ac of base.acceptanceCriteria ?? []) {
@@ -29441,7 +29488,7 @@ function comparePayloads(a, b, formatting = "exact") {
     ...Object.keys(b.mappedFields ?? {})
   ]);
   for (const key of [...mappedKeys].sort()) {
-    if ((a.mappedFields?.[key] ?? "") !== (b.mappedFields?.[key] ?? "")) {
+    if (!sameMappedValue(a.mappedFields?.[key] ?? "", b.mappedFields?.[key] ?? "", formatting)) {
       changes.push(key);
     }
   }
@@ -29472,7 +29519,7 @@ function compareSides(backlog, jira, backlogJiraDescription, backlogBase) {
   }
   return withoutCriteria;
 }
-var CANONICAL_STATUS_TOKENS, AC_HEADING_LINE, AC_HEADING_INLINE, AC_SECTION_END, WORD_CHAR, INLINE_CODE, TABLE_SEPARATOR_ROW, LIST_MARKER;
+var CANONICAL_STATUS_TOKENS, AC_HEADING_LINE, AC_HEADING_INLINE, AC_SECTION_END, WORD_CHAR, INLINE_CODE, TABLE_SEPARATOR_ROW, LIST_MARKER, MAPPED_LIST;
 var init_normalizer = __esm(() => {
   init_assignee_mapping();
   init_field_mapping();
@@ -29490,6 +29537,7 @@ var init_normalizer = __esm(() => {
   INLINE_CODE = /\{\{([\s\S]*?)\}\}(?!\})|`([^`]*)`/g;
   TABLE_SEPARATOR_ROW = /^\|?(?:\s*:?-+:?\s*\|)+\s*(?::?-+:?\s*)?\|?$/;
   LIST_MARKER = /^(?:•\s*|[-+*]\s+|\d+[.)]\s+|\[[ xX]\]\s*)/;
+  MAPPED_LIST = /^\[(?:"|\])/;
 });
 
 // src/utils/mapped-field-sync.ts
@@ -29675,10 +29723,11 @@ function fromCanonical(value, target) {
 function sideChanges(state, target) {
   const backlogNow = payloadValue(state.current.backlog, target);
   const jiraNow = payloadValue(state.current.jira, target);
+  const backlogChanged = backlogNow !== payloadValue(state.base.backlog, target);
   return {
-    backlogChanged: backlogNow !== payloadValue(state.base.backlog, target),
-    jiraChanged: jiraNow !== payloadValue(state.base.jira, target),
-    differ: backlogNow !== jiraNow
+    backlogChanged,
+    jiraChanged: !sameMappedValue(jiraNow, payloadValue(state.base.jira, target), "words"),
+    differ: !sameMappedValue(backlogNow, jiraNow, backlogChanged ? "exact" : "words")
   };
 }
 function detectMappedFieldConflicts(state, mappings) {
@@ -33071,7 +33120,7 @@ When conflicts occur (both sides modified), the plugin will:
 
 A task whose Backlog and Jira content already match is not a conflict, even if both sides changed: its snapshots are refreshed without writing anything, and the summary counts it as \`Rebaselined\`.
 
-Jira descriptions and criteria are compared by their words, not their formatting: an issue MCP Atlassian only reads back differently (\`|a|b|\`, \`{{code}}\`, extra \`*\`, list spacing), as after an upgrade, is rebaselined rather than pulled, and a task edited locally is pushed rather than reported as a conflict. A pull writes only the fields Jira changed. A formatting-only edit made in the task is still pushed.
+Jira descriptions, criteria and mapped text fields are compared by their words, not their formatting: an issue MCP Atlassian only reads back differently (\`|a|b|\`, \`{{code}}\`, extra \`*\`, list spacing, \`-text-\` around a criterion), as after an upgrade, is rebaselined rather than pulled, and a task edited locally is pushed rather than reported as a conflict. A pull writes only the fields Jira changed. A formatting-only edit made in the task is still pushed. \`backlog-jira sync --dry-run -v\` lists the fields behind each push, pull, rebaseline or conflict.
 
 Configure via:
 \`\`\`bash
@@ -33093,7 +33142,8 @@ The plugin can sync acceptance criteria between Backlog.md and Jira:
 
 - Backlog.md uses \`- [ ] #N criterion\` format
 - Jira holds them in the issue description, as a task list under \`Acceptance Criteria:\`
-- Ticks are not read back from Jira text that cannot carry them (Jira Cloud descriptions as MCP Atlassian returns them, plain bullets): the task keeps its ticks, and a tick-only difference is never a Jira change. Tick criteria in Backlog (\`backlog task edit <id> --check-ac <n>\`) and push; criteria text added, removed or edited in Jira is still pulled
+- Ticks are not read back from Jira text that cannot carry them (Jira Cloud descriptions as MCP Atlassian returns them, plain bullets): a pull never unticks a criterion, a tick-only difference is never a Jira change, and only a criterion Jira added arrives unticked (one reworded in Jira keeps the tick at its position). Tick criteria in Backlog (\`backlog task edit <id> --check-ac <n>\`) and push; criteria text added, removed or edited in Jira is still pulled
+- Jira Cloud reads a ticked criterion back wrapped in dashes (\`- -text-\`, its strikethrough rendering): the dashes are ignored, and criteria matching the task's keep the task's text
 - Enable with: \`backlog-jira configure --non-interactive --enable-annotations\`
 
 ## Best Practices
@@ -34465,7 +34515,8 @@ function applyMappingDirections(current, backlogSnapshot, jiraSnapshot, directio
   }
   if (changed.jiraChanged) {
     const keys = changedKeys(current.jira, jiraSnapshot, "words");
-    if (keys?.length === 0 && (changedKeys(current.jira, jiraSnapshot)?.length ?? 0) > 0) {
+    const base = parseSnapshotPayload(jiraSnapshot);
+    if (keys?.length === 0 && base && computeHash(current.jira) !== computeHash(base)) {
       result.jiraReread = true;
     }
     if (keys?.every((k) => directions.get(k) === "push")) {
@@ -34477,6 +34528,17 @@ function applyMappingDirections(current, backlogSnapshot, jiraSnapshot, directio
     logger.debug(result, "Applied field mapping directions");
   }
   return result;
+}
+function changedFieldsSinceSnapshots(current, snapshots) {
+  const base = (snapshot) => snapshot ? parseSnapshotPayload(snapshot) : null;
+  const backlogBase = base(snapshots.backlog);
+  const jiraBase = base(snapshots.jira);
+  const jira = jiraBase ? comparePayloads(current.jira, jiraBase, "words") : null;
+  return {
+    backlog: backlogBase ? comparePayloads(current.backlog, backlogBase) : null,
+    jira,
+    jiraReadDifferently: jiraBase ? comparePayloads(current.jira, jiraBase).filter((f) => !jira?.includes(f)) : []
+  };
 }
 
 // src/commands/pull.ts
@@ -34757,7 +34819,10 @@ async function pullTask(taskId, context) {
   const backlogHash = computeHash(backlogPayload);
   const jiraHash = computeHash(jiraPayload);
   const snapshots = store.getSnapshots(taskId);
-  let updateOptions = { formatting: "exact" };
+  let updateOptions = {
+    formatting: "exact",
+    jiraText: true
+  };
   if (!context.force) {
     const jiraBase = parsePayload(snapshots.jira?.payload);
     const backlogBase = parsePayload(snapshots.backlog?.payload);
@@ -34817,7 +34882,8 @@ async function pullTask(taskId, context) {
     }
   }
   const updates = buildBacklogUpdates(issue, task, projectKey, fieldMappings, updateOptions);
-  const mappedUpdates = buildMappedFieldUpdates(issue, readTaskFrontmatter(taskId), fieldMappings);
+  const pulledMappings = updateOptions.fields ? fieldMappings.filter((m) => updateOptions.fields?.has(m.backlog)) : fieldMappings;
+  const mappedUpdates = buildMappedFieldUpdates(issue, readTaskFrontmatter(taskId), pulledMappings);
   Object.assign(updates, mappedUpdates.cli);
   if (dryRun) {
     logger.info({ taskId, updates, frontmatter: mappedUpdates.frontmatter }, "DRY RUN: Would update Backlog task");
@@ -34829,7 +34895,7 @@ async function pullTask(taskId, context) {
     if (Object.keys(updates).length > 0) {
       await backlog.updateTask(taskId, updates);
     }
-    applyMappedFrontmatter(taskId, issue, fieldMappings);
+    applyMappedFrontmatter(taskId, issue, pulledMappings);
     if (sprints)
       await pullSprint(sprints, taskId, issue, force);
     const parent = parents ? pullTaskParent(parents, taskId, task, issue) : null;
@@ -34933,7 +34999,7 @@ function buildBacklogUpdates(issue, currentTask, projectKey, fieldMappings = [],
       }, "Mapped Jira priority to Backlog priority");
     }
   }
-  const acUpdates = writes("acceptanceCriteria") ? syncAcceptanceCriteria(issue, currentTask, formatting) : {};
+  const acUpdates = writes("acceptanceCriteria") ? syncAcceptanceCriteria(issue, currentTask, options.jiraText) : {};
   if (acUpdates.addAc && acUpdates.addAc.length > 0) {
     updates.addAc = acUpdates.addAc;
   }
@@ -34957,44 +35023,36 @@ function applyMappedFrontmatter(taskId, issue, fieldMappings) {
     logger.debug({ taskId, fields: Object.keys(frontmatter) }, "Applied mapped frontmatter fields");
   }
 }
-function syncAcceptanceCriteria(issue, currentTask, formatting = "exact") {
+function syncAcceptanceCriteria(issue, currentTask, jiraText = false) {
   const read = readAcceptanceCriteria(issue.description || "");
-  const jiraAc = read.criteria;
   const backlogAc = currentTask.acceptanceCriteria || [];
-  const unknown = !read.ticksKnown;
-  const key = (text) => criterionMatchKey(text, unknown, formatting);
+  const target = criteriaFromJira(backlogAc, read, { jiraText });
   const addAc = [];
   const removeAc = [];
   const checkAc = [];
   const uncheckAc = [];
-  const sameTexts = jiraAc.length === backlogAc.length && jiraAc.every((ac, i) => key(ac.text) === key(backlogAc[i].text));
+  const sameTexts = target.length === backlogAc.length && target.every((ac, i) => ac.text === backlogAc[i].text);
   if (sameTexts) {
-    if (!unknown) {
-      for (let i = 0;i < jiraAc.length; i++) {
-        if (jiraAc[i].checked === backlogAc[i].checked)
-          continue;
-        (jiraAc[i].checked ? checkAc : uncheckAc).push(i + 1);
-      }
+    for (let i = 0;i < target.length; i++) {
+      if (target[i].checked === backlogAc[i].checked)
+        continue;
+      (target[i].checked ? checkAc : uncheckAc).push(i + 1);
     }
   } else {
     for (let i = backlogAc.length;i > 0; i--) {
       removeAc.push(i);
     }
-    const unmatched = [...backlogAc];
-    jiraAc.forEach((ac, i) => {
-      const found = unmatched.findIndex((b) => key(b.text) === key(ac.text));
-      const kept = found >= 0 ? unmatched.splice(found, 1)[0] : undefined;
-      addAc.push(kept ? kept.text : ac.text);
-      const checked = unknown ? kept?.checked ?? false : ac.checked;
-      if (checked)
+    target.forEach((ac, i) => {
+      addAc.push(ac.text);
+      if (ac.checked)
         checkAc.push(i + 1);
     });
   }
   logger.debug({
     taskId: currentTask.id,
-    jiraAcCount: jiraAc.length,
+    jiraAcCount: read.criteria.length,
     backlogAcCount: backlogAc.length,
-    jiraTicksKnown: !unknown,
+    jiraTicksKnown: read.ticksKnown,
     operations: {
       addAc: addAc.length,
       removeAc: removeAc.length,
@@ -36493,7 +36551,8 @@ async function sync(options = {}) {
     rebaselined: [],
     readerRebaselined: [],
     hints: [],
-    warnings: []
+    warnings: [],
+    changes: []
   };
   let sprints = null;
   const parents = createParentSyncContext(jira, store, {
@@ -36521,7 +36580,8 @@ async function sync(options = {}) {
             fieldMappings,
             sprints,
             parents,
-            dryRun: options.dryRun || false
+            dryRun: options.dryRun || false,
+            changes: result.changes
           });
           if (outcome.type === "synced") {
             result.synced.push(taskId);
@@ -36583,6 +36643,22 @@ ${error.message}` : minimal
   }
   return result;
 }
+function formatSyncChanges(changes) {
+  const list = (fields) => fields === null ? "no snapshot" : fields.length > 0 ? fields.join(", ") : "none";
+  return [...changes].sort((a, b) => a.taskId.localeCompare(b.taskId, undefined, { numeric: true })).map((change) => {
+    const parts = [
+      `Backlog: ${list(change.backlogFields)}`,
+      `Jira: ${list(change.jiraFields)}`
+    ];
+    if (change.jiraReadDifferently.length > 0) {
+      parts.push(`Jira read differently: ${change.jiraReadDifferently.join(", ")}`);
+    }
+    if (change.conflictFields) {
+      parts.push(`both: ${list(change.conflictFields)}`);
+    }
+    return `  ${formatIdPair(change.taskId, change.jiraKey)} ${change.action} (${parts.join("; ")})`;
+  });
+}
 var REBASELINED = "Matching content; snapshots refreshed";
 function getTaskIds3(options, store) {
   if (options.all) {
@@ -36624,9 +36700,24 @@ async function syncTask(taskId, context) {
     backlogJiraDescription: backlogDescriptionForJira(task)
   });
   logger.debug({ taskId, state: state.state }, "Sync state classified");
+  const record = (action, conflictFields) => {
+    const fields = changedFieldsSinceSnapshots({ backlog: backlogPayload, jira: jiraPayload }, snapshots);
+    const change = {
+      taskId,
+      jiraKey: mapping.jiraKey,
+      action,
+      backlogFields: fields.backlog,
+      jiraFields: fields.jira,
+      jiraReadDifferently: fields.jiraReadDifferently,
+      ...conflictFields ? { conflictFields } : {}
+    };
+    context.changes?.push(change);
+    logger.info(change, "Sync decision");
+  };
   switch (state.state) {
     case "InSync":
       if (parents && parentNeedsPull(parents, task, issue, snapshots.backlog)) {
+        record("pull");
         if (!dryRun) {
           assertSucceeded(await pull({
             taskIds: [taskId],
@@ -36638,6 +36729,7 @@ async function syncTask(taskId, context) {
         return { type: "synced", direction: "pull" };
       }
       if (state.rebaseline) {
+        record("rebaseline");
         if (!dryRun) {
           recordMatchingSnapshots(store, taskId, {
             backlog: backlogPayload,
@@ -36654,6 +36746,7 @@ async function syncTask(taskId, context) {
       logger.info({ taskId }, "Already in sync");
       return { type: "skipped", reason: "Already in sync" };
     case "NeedsPush":
+      record("push");
       if (!dryRun) {
         assertSucceeded(await push({
           taskIds: [taskId],
@@ -36664,6 +36757,7 @@ async function syncTask(taskId, context) {
       }
       return { type: "synced", direction: "push" };
     case "NeedsPull":
+      record("pull");
       if (!dryRun) {
         assertSucceeded(await pull({
           taskIds: [taskId],
@@ -36683,17 +36777,19 @@ async function syncTask(taskId, context) {
         frontmatter,
         issue
       };
+      const fields = [
+        ...detectBuiltinFieldConflicts(mappedState, task, fieldMappings),
+        ...detectMappedFieldConflicts(mappedState, fieldMappings),
+        ...[
+          detectSprintConflict(mappedState, sprints),
+          detectParentConflict(mappedState, parents)
+        ].filter((c) => c !== null)
+      ];
+      record("conflict", fields.map((f) => f.field));
       return await resolveConflict({
         taskId,
         jiraKey: mapping.jiraKey,
-        fields: [
-          ...detectBuiltinFieldConflicts(mappedState, task, fieldMappings),
-          ...detectMappedFieldConflicts(mappedState, fieldMappings),
-          ...[
-            detectSprintConflict(mappedState, sprints),
-            detectParentConflict(mappedState, parents)
-          ].filter((c) => c !== null)
-        ],
+        fields,
         backlogTask: task,
         jiraIssue: issue,
         baseBacklog: snapshots.backlog ? JSON.parse(snapshots.backlog.payload) : null,
@@ -36743,7 +36839,12 @@ function parsePayload2(payload) {
 }
 async function resolveConflict(conflict, strategy, context) {
   const { store, backlog, jira, fieldMappings, sprints, parents, dryRun } = context;
-  logger.info({ taskId: conflict.taskId, strategy, fieldCount: conflict.fields.length }, "Resolving conflict");
+  logger.info({
+    taskId: conflict.taskId,
+    strategy,
+    fieldCount: conflict.fields.length,
+    fields: conflict.fields.map((f) => f.field)
+  }, "Resolving conflict");
   switch (strategy) {
     case "prefer-backlog":
       if (!dryRun) {
@@ -37450,6 +37551,13 @@ Sync Results:`);
     console.log(`  Skipped: ${result.skipped.length}`);
     if (result.rebaselined.length > 0) {
       console.log(formatRebaselined(result, options.dryRun));
+    }
+    if (options.verbose && result.changes.length > 0) {
+      console.log(`
+Changed fields:`);
+      for (const line of formatSyncChanges(result.changes)) {
+        console.log(line);
+      }
     }
     if (result.conflicts.length > 0) {
       console.log(`

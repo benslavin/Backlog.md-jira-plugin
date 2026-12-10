@@ -4,6 +4,17 @@ This project is a fork of [eciuca/Backlog.md-jira-plugin](https://github.com/eci
 
 ## [Unreleased]
 
+### Fixed
+
+- Acceptance criteria are no longer rewritten or unticked because of how Jira Cloud reads them back. With 0.4.1 on Jira Cloud, unedited tasks were still pulled under `prefer-backlog` and `prefer-jira`, and tasks edited locally became conflicts: each pull turned `- [x] #1 text` into `- [ ] #1 -text`, adding a dash and losing every tick. Jira Cloud renders a ticked task item as wiki strikethrough (`* -text-`, as Atlassian's ADF-to-wiki encoder writes it) when the description is read through REST v2, which MCP Atlassian (0.23.1 and 0.24.10 alike) returns as `- -text-` with no tick; 0.4.0 stored `text-` and 0.4.1 `-text`, which no longer matched the task's `text`, so the pull removed every criterion and added Jira's back unticked. This most likely also explains the stray trailing `-` that 0.4.0 left on some criteria. Now:
+  - a single `-` directly against either end of a criterion is ignored: `-text-`, `-text`, `text-` and `text` are the same criterion, and a criterion Jira adds arrives without them. A `- ` list marker (a dash and a space), `--flag` and dashes inside the text (`well-known`) are kept. A task whose issue reads its criteria back this way is `Rebaselined`, its file unchanged;
+  - a pull never unticks a criterion because Jira cannot show its tick, on every path: `pull`, `pull --import` of a linked task, `sync`, `sync --strategy prefer-jira`, and a conflict resolved for Jira (by strategy or in the prompt). The criteria a task takes from Jira are matched to its own, by text, then by words, then, when both lists hold as many criteria, the rest in order; each keeps the tick of the criterion it matches, so a criterion reworded in Jira keeps its tick, and only one Jira added arrives unticked. Criteria Jira removed or added still reach the task;
+  - a criterion matching the task's ignoring formatting keeps the task's text (`pull --force` still writes Jira's);
+  - mapped text fields (such as `comment`) are compared with their Jira snapshot by their words, like descriptions, so a value read back with other bold markers or escaped emphasis (`\*\*text\*\*` against `__text__`) is not pulled, while a real word change is; mapped lists are compared exactly. A pull writes a mapped field only when Jira changed it;
+  - `sync -v` (with `--dry-run` too) lists, per task it pushes, pulls, rebaselines or reports as a conflict, the fields changed in Backlog, those changed in Jira by their words, those Jira only reads differently, and for conflicts those changed on both sides.
+
+  Tasks 0.4.1 already pulled keep their damaged criteria (`-text`, unticked), as they now match Jira's reading. Restore them from git (`git log -p -- backlog/tasks` shows the pull's change) or re-enter them with `backlog task edit` (`--remove-ac`, `--ac`, `--check-ac`), then `backlog-jira push <task>`. If the damaged criteria were also pushed, Jira holds them with literal dashes: `backlog-jira push --force <task>` rewrites the issue's whole description (description, acceptance criteria, implementation plan and notes) from the task, whatever the sync state, and like any edit notifies the issue's watchers. Criteria that only read back as `-text-` need nothing: that is Jira's rendering of a ticked item, not stored text.
+
 ## [0.4.1] - 2026-12-10
 
 ### Fixed

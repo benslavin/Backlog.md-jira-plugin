@@ -170,7 +170,7 @@ When conflicts occur (both sides modified), the plugin will:
 
 A task whose Backlog and Jira content already match is not a conflict, even if both sides changed: its snapshots are refreshed without writing anything, and the summary counts it as `Rebaselined`.
 
-Jira descriptions and criteria are compared by their words, not their formatting: an issue MCP Atlassian only reads back differently (`|a|b|`, `{{code}}`, extra `*`, list spacing), as after an upgrade, is rebaselined rather than pulled, and a task edited locally is pushed rather than reported as a conflict. A pull writes only the fields Jira changed. A formatting-only edit made in the task is still pushed.
+Jira descriptions, criteria and mapped text fields are compared by their words, not their formatting: an issue MCP Atlassian only reads back differently (`|a|b|`, `{{code}}`, extra `*`, list spacing, `-text-` around a criterion), as after an upgrade, is rebaselined rather than pulled, and a task edited locally is pushed rather than reported as a conflict. A pull writes only the fields Jira changed. A formatting-only edit made in the task is still pushed. `backlog-jira sync --dry-run -v` lists the fields behind each push, pull, rebaseline or conflict.
 
 Configure via:
 ```bash
@@ -192,7 +192,8 @@ The plugin can sync acceptance criteria between Backlog.md and Jira:
 
 - Backlog.md uses `- [ ] #N criterion` format
 - Jira holds them in the issue description, as a task list under `Acceptance Criteria:`
-- Ticks are not read back from Jira text that cannot carry them (Jira Cloud descriptions as MCP Atlassian returns them, plain bullets): the task keeps its ticks, and a tick-only difference is never a Jira change. Tick criteria in Backlog (`backlog task edit <id> --check-ac <n>`) and push; criteria text added, removed or edited in Jira is still pulled
+- Ticks are not read back from Jira text that cannot carry them (Jira Cloud descriptions as MCP Atlassian returns them, plain bullets): a pull never unticks a criterion, a tick-only difference is never a Jira change, and only a criterion Jira added arrives unticked (one reworded in Jira keeps the tick at its position). Tick criteria in Backlog (`backlog task edit <id> --check-ac <n>`) and push; criteria text added, removed or edited in Jira is still pulled
+- Jira Cloud reads a ticked criterion back wrapped in dashes (`- -text-`, its strikethrough rendering): the dashes are ignored, and criteria matching the task's keep the task's text
 - Enable with: `backlog-jira configure --non-interactive --enable-annotations`
 
 ## Best Practices

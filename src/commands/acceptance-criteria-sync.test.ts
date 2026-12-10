@@ -223,7 +223,7 @@ for (const side of ["cloud", "server"] as const) {
 				expect(jiraWrites).toEqual([]);
 			});
 
-			it("takes a criterion edited in Jira, keeping the other's tick", async () => {
+			it("takes a criterion edited in Jira, keeping every tick", async () => {
 				issue.description = issue.description.replace(
 					"Also done.",
 					"Also done, edited.",
@@ -234,7 +234,9 @@ for (const side of ["cloud", "server"] as const) {
 				expect(result.synced).toEqual([taskId]);
 				expect(await criteria()).toEqual([
 					["Done one.", true],
-					["Also done, edited.", side === "server"],
+					// Cloud's ticks are unknown: the reworded criterion keeps the
+					// tick at its position (TASK-375)
+					["Also done, edited.", true],
 				]);
 			});
 		},

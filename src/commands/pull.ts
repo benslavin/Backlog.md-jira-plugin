@@ -39,7 +39,7 @@ import {
 	backlogDescriptionForJira,
 	comparePayloads,
 	computeHash,
-	criterionMatchKey,
+	criteriaFromJira,
 	type Formatting,
 	type NormalizedPayload,
 	normalizeBacklogTask,
@@ -612,7 +612,10 @@ async function pullTask(
 	// (by their words, see descriptionKey), so a field Jira only reads back
 	// in another formatting keeps the task's text.
 	const snapshots = store.getSnapshots(taskId);
-	let updateOptions: BacklogUpdateOptions = { formatting: "exact" };
+	let updateOptions: BacklogUpdateOptions = {
+		formatting: "exact",
+		jiraText: true,
+	};
 	if (!context.force) {
 		const jiraBase = parsePayload(snapshots.jira?.payload);
 		const backlogBase = parsePayload(snapshots.backlog?.payload);
@@ -733,10 +736,15 @@ async function pullTask(
 		fieldMappings,
 		updateOptions,
 	);
+	// Mapped fields too are written only when Jira changed them (by their
+	// words, see sameMappedValue)
+	const pulledMappings = updateOptions.fields
+		? fieldMappings.filter((m) => updateOptions.fields?.has(m.backlog))
+		: fieldMappings;
 	const mappedUpdates = buildMappedFieldUpdates(
 		issue,
 		readTaskFrontmatter(taskId),
-		fieldMappings,
+		pulledMappings,
 	);
 	Object.assign(updates, mappedUpdates.cli);
 
@@ -755,7 +763,7 @@ async function pullTask(
 
 		// Plugin-owned frontmatter fields are written after the CLI edit,
 		// which may rewrite the task file
-		applyMappedFrontmatter(taskId, issue, fieldMappings);
+		applyMappedFrontmatter(taskId, issue, pulledMappings);
 
 		if (sprints) await pullSprint(sprints, taskId, issue, force);
 
@@ -870,6 +878,12 @@ export interface BacklogUpdateOptions {
 	 * already chosen). The text written is always Jira's own.
 	 */
 	formatting?: Formatting;
+	/**
+	 * Write Jira's text of a criterion that matches the task's only by its
+	 * words (pull --force); otherwise the task's text is kept (see
+	 * criteriaFromJira)
+	 */
+	jiraText?: boolean;
 }
 
 /**
@@ -997,7 +1011,7 @@ export function buildBacklogUpdates(
 
 	// Acceptance Criteria synchronization
 	const acUpdates = writes("acceptanceCriteria")
-		? syncAcceptanceCriteria(issue, currentTask, formatting)
+		? syncAcceptanceCriteria(issue, currentTask, options.jiraText)
 		: {};
 	if (acUpdates.addAc && acUpdates.addAc.length > 0) {
 		updates.addAc = acUpdates.addAc;
@@ -1045,31 +1059,28 @@ function applyMappedFrontmatter(
  * Sync acceptance criteria from Jira to Backlog
  * Returns operations needed to align Backlog AC with Jira AC.
  *
- * Criteria are matched by text (criterionKey). When Jira's text cannot carry
- * ticks (see readAcceptanceCriteria) the task's ticks are kept:
- * - the same criteria: nothing changes, whatever the ticks;
- * - the same criteria with ticks Jira does carry: only the ticks that differ
- *   are checked or unchecked;
- * - criteria added, removed or edited in Jira: the list is replaced, and a
- *   criterion whose text is unchanged keeps the task's text and, when Jira's
- *   ticks are unknown, the task's tick.
+ * The criteria the task takes come from criteriaFromJira, which matches them
+ * to the task's and never unticks one because Jira's ticks are unknown:
+ * - the same texts: only the ticks that differ are checked or unchecked
+ *   (never, when Jira's ticks are unknown, since each keeps the task's);
+ * - criteria added, removed or edited in Jira: the list is replaced, each
+ *   criterion with the text and tick criteriaFromJira gives it.
+ * With `jiraText` (pull --force), a criterion Jira holds in another
+ * formatting takes Jira's text.
  */
 function syncAcceptanceCriteria(
 	issue: JiraIssue,
 	currentTask: BacklogTask,
-	formatting: Formatting = "exact",
+	jiraText = false,
 ): {
 	addAc?: string[];
 	removeAc?: number[];
 	checkAc?: number[];
 	uncheckAc?: number[];
 } {
-	// Extract AC from Jira description
 	const read = readAcceptanceCriteria(issue.description || "");
-	const jiraAc = read.criteria;
 	const backlogAc = currentTask.acceptanceCriteria || [];
-	const unknown = !read.ticksKnown;
-	const key = (text: string) => criterionMatchKey(text, unknown, formatting);
+	const target = criteriaFromJira(backlogAc, read, { jiraText });
 
 	const addAc: string[] = [];
 	const removeAc: number[] = [];
@@ -1077,42 +1088,34 @@ function syncAcceptanceCriteria(
 	const uncheckAc: number[] = [];
 
 	const sameTexts =
-		jiraAc.length === backlogAc.length &&
-		jiraAc.every((ac, i) => key(ac.text) === key(backlogAc[i].text));
+		target.length === backlogAc.length &&
+		target.every((ac, i) => ac.text === backlogAc[i].text);
 
 	if (sameTexts) {
-		// Only ticks can differ, and only Jira text that carries them counts
-		if (!unknown) {
-			for (let i = 0; i < jiraAc.length; i++) {
-				if (jiraAc[i].checked === backlogAc[i].checked) continue;
-				(jiraAc[i].checked ? checkAc : uncheckAc).push(i + 1);
-			}
+		// Only ticks can differ
+		for (let i = 0; i < target.length; i++) {
+			if (target[i].checked === backlogAc[i].checked) continue;
+			(target[i].checked ? checkAc : uncheckAc).push(i + 1);
 		}
 	} else {
 		// Criteria changed in Jira: replace the list. Remove all existing AC
-		// (in reverse order to avoid index issues), then add Jira's.
+		// (in reverse order to avoid index issues), then add the new list.
 		for (let i = backlogAc.length; i > 0; i--) {
 			removeAc.push(i);
 		}
-
-		// Criteria Jira still holds unchanged, by text, each matched once
-		const unmatched = [...backlogAc];
-		jiraAc.forEach((ac, i) => {
-			const found = unmatched.findIndex((b) => key(b.text) === key(ac.text));
-			const kept = found >= 0 ? unmatched.splice(found, 1)[0] : undefined;
-			addAc.push(kept ? kept.text : ac.text);
-			const checked = unknown ? (kept?.checked ?? false) : ac.checked;
+		target.forEach((ac, i) => {
+			addAc.push(ac.text);
 			// AC indices are 1-based, and they'll be added in order
-			if (checked) checkAc.push(i + 1);
+			if (ac.checked) checkAc.push(i + 1);
 		});
 	}
 
 	logger.debug(
 		{
 			taskId: currentTask.id,
-			jiraAcCount: jiraAc.length,
+			jiraAcCount: read.criteria.length,
 			backlogAcCount: backlogAc.length,
-			jiraTicksKnown: !unknown,
+			jiraTicksKnown: read.ticksKnown,
 			operations: {
 				addAc: addAc.length,
 				removeAc: removeAc.length,

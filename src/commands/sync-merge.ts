@@ -283,7 +283,10 @@ export async function applyBuiltinFieldMerge(
 	const fromJira: Record<string, unknown> =
 		pulled.length > 0
 			? {
-					// The plan chose these fields: Jira's text is written as it is
+					// The plan chose these fields: Jira's text is written as it is,
+					// except criteria matching the task's by their words, which keep
+					// the task's text and, when Jira's ticks are unknown, its ticks
+					// (see criteriaFromJira)
 					...buildBacklogUpdates(
 						issue,
 						context.task,

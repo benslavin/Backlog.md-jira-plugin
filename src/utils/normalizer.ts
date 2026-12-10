@@ -374,11 +374,18 @@ function joinTextNodeLines(lines: string[]): string[] {
 	return joined;
 }
 
-/** Criterion text without the stray trailing `-` runs (see criterionKey) */
+/**
+ * Criterion text without the dashes Jira wraps it in (see criterionKey):
+ * trailing `-` runs, and a single `-` directly before the text. Jira Cloud
+ * renders a ticked task item as wiki strikethrough (`* -text-`), which MCP
+ * Atlassian reads back as `- -text-`. A `- ` list marker (a dash and a
+ * space), `--flag` and dashes inside the text (`well-known`) are kept.
+ */
 function cleanCriterionText(text: string): string {
 	return text
 		.trim()
 		.replace(/(?:\s*-)+$/, "")
+		.replace(/^-(?=[^\s-])/, "")
 		.trim();
 }
 
@@ -425,9 +432,10 @@ export function readAcceptanceCriteria(description: string): ReadCriteria {
 /**
  * The text a criterion is matched by: trimmed, whitespace collapsed, and
  * without a trailing `-` and the whitespace around it, so `text -` matches
- * `text`. With `loose`, used when one side was read from text that cannot
- * carry Markdown (adf_to_text), inline code, bold markers and link targets
- * are dropped too.
+ * `text`, and without a single `-` directly before the text, so `-text-`,
+ * `-text`, `text-` and `text` all match (see cleanCriterionText). With
+ * `loose`, used when one side was read from text that cannot carry Markdown
+ * (adf_to_text), inline code, bold markers and link targets are dropped too.
  */
 export function criterionKey(text: string, loose = false): string {
 	let key = text;
@@ -465,7 +473,8 @@ function withoutEmphasis(text: string): string {
  * anywhere; only keys are compared. Equal keys mean the same words:
  * - backslash escapes are dropped (`my\_var` is `my_var`);
  * - lines are compared without their indentation, list markers (`-`, `*`,
- *   `+`, `1.`, `[ ]`, `[x]`) and a trailing `-` (as criterionKey), and
+ *   `+`, `1.`, `[ ]`, `[x]`) and the dashes around a criterion (`-text-`,
+ *   as criterionKey), and
  *   blank lines and line breaks are not compared at all;
  * - table separator rows are dropped and cell padding is ignored
  *   (`| a | b |` is `|a|b|`, and `||a||` is `|a|`);
@@ -582,6 +591,87 @@ export function criteriaDiffer(
 	);
 }
 
+type Criterion = { text: string; checked: boolean };
+
+/**
+ * The acceptance criteria a task takes from Jira: Jira's list, each matched
+ * to a criterion of the task. Every pull path (pull, pull --import of a
+ * linked task, sync, and prefer-jira or a Jira choice resolving a conflict)
+ * builds the task's criteria from this, so its guarantees hold on each:
+ * - matching, each task criterion used once: by text (criterionKey), then
+ *   by words (descriptionKey), then, when both lists have as many criteria,
+ *   the rest in order (a criterion reworded in Jira);
+ * - when Jira's ticks are unknown (see readAcceptanceCriteria), each takes
+ *   the tick of the task criterion it matches, and only one with no match
+ *   (added in Jira) is unticked: a tick is never lost because Jira cannot
+ *   show it. Ticks Jira does carry are taken from Jira;
+ * - a criterion matched by text or by words keeps the task's text, so a
+ *   different formatting of the same words is never written. With
+ *   `jiraText` (pull --force), one matched by words takes Jira's text.
+ */
+export function criteriaFromJira(
+	task: readonly Criterion[],
+	read: ReadCriteria,
+	options: { jiraText?: boolean } = {},
+): Criterion[] {
+	const jira = read.criteria;
+	const unknown = !read.ticksKnown;
+	const pairs: Array<{ index: number; by: "text" | "words" | "order" }> = [];
+	const used = new Set<number>();
+	for (const formatting of ["exact", "words"] as const) {
+		const key = (text: string) => criterionMatchKey(text, unknown, formatting);
+		const taskKeys = task.map((ac) => key(ac.text));
+		jira.forEach((ac, i) => {
+			if (pairs[i]) return;
+			const jiraKey = key(ac.text);
+			const index = taskKeys.findIndex((k, t) => !used.has(t) && k === jiraKey);
+			if (index < 0) return;
+			used.add(index);
+			pairs[i] = { index, by: formatting === "exact" ? "text" : "words" };
+		});
+	}
+	if (jira.length === task.length) {
+		const rest = task.map((_, t) => t).filter((t) => !used.has(t));
+		jira.forEach((_, i) => {
+			if (pairs[i]) return;
+			const index = rest.shift();
+			if (index !== undefined) pairs[i] = { index, by: "order" };
+		});
+	}
+
+	return jira.map((ac, i) => {
+		const pair = pairs[i];
+		const kept = pair ? task[pair.index] : undefined;
+		const keepText =
+			pair?.by === "text" || (pair?.by === "words" && !options.jiraText);
+		return {
+			text: kept && keepText ? kept.text : ac.text,
+			checked: unknown ? (kept?.checked ?? false) : ac.checked,
+		};
+	});
+}
+
+/** A canonical mapped value holding a list (see canonicalMappedValue) */
+const MAPPED_LIST = /^\[(?:"|\])/;
+
+/**
+ * Whether two canonical mapped field values are the same. With "words", a
+ * text value is compared by its words like a description (see
+ * descriptionKey), so a comment Jira reads back with other bold markers is
+ * the same; lists and every value under "exact" are compared exactly.
+ */
+export function sameMappedValue(
+	a: string,
+	b: string,
+	formatting: Formatting = "exact",
+): boolean {
+	if (a === b) return true;
+	if (formatting === "exact" || MAPPED_LIST.test(a) || MAPPED_LIST.test(b)) {
+		return false;
+	}
+	return sameDescriptionWords(a, b);
+}
+
 /**
  * Whether a criterion of `current` has a different tick from the criterion
  * with the same text in `base`
@@ -633,8 +723,9 @@ export function computeHash(payload: NormalizedPayload): string {
 
 /**
  * Compare two normalized payloads field by field
- * Returns a list of changed fields. With "words", descriptions and criteria
- * are compared by their words (see descriptionKey): use it to compare a
+ * Returns a list of changed fields. With "words", descriptions, criteria and
+ * text mapped fields (see sameMappedValue) are compared by their words (see
+ * descriptionKey): use it to compare a
  * Jira payload with an earlier one, which MCP Atlassian may have read
  * differently, and never for Backlog payloads, whose formatting edits are
  * changes to push.
@@ -671,7 +762,13 @@ export function comparePayloads(
 		...Object.keys(b.mappedFields ?? {}),
 	]);
 	for (const key of [...mappedKeys].sort()) {
-		if ((a.mappedFields?.[key] ?? "") !== (b.mappedFields?.[key] ?? "")) {
+		if (
+			!sameMappedValue(
+				a.mappedFields?.[key] ?? "",
+				b.mappedFields?.[key] ?? "",
+				formatting,
+			)
+		) {
 			changes.push(key);
 		}
 	}

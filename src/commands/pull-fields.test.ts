@@ -113,6 +113,7 @@ describe("buildBacklogUpdates: fields Jira changed", () => {
 	it("compares exactly under --force, writing what Jira holds", () => {
 		const updates = buildBacklogUpdates(issue(), TASK, "PROJ", [], {
 			formatting: "exact",
+			jiraText: true,
 		});
 		expect(updates.description).toBe(
 			"Fields:\n- ****Label**: value\n|a|b|\n|---|---|",
