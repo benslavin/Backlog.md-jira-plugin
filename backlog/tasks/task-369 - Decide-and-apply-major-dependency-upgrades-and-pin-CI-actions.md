@@ -5,7 +5,7 @@ status: In Progress
 assignee:
   - '@claude'
 created_date: '2026-12-10 14:01'
-updated_date: '2026-12-10 14:26'
+updated_date: '2026-12-10 14:29'
 labels:
   - dependencies
 dependencies:
@@ -93,4 +93,8 @@ actions/checkout: v4 tag -> v4.4.0, lightweight tag on commit 11d5960a326750d583
 - Biome 2.6 also formats Markdown: an unrestricted `check --write` rewrote ~110 .md files, including backlog/tasks/*.md, AGENTS.md, README and docs. Phase 2 must exclude `**/*.md` (at least `backlog/**`) from files.includes, since task files change only through the CLI.
 - Code reformat: 58 ts/json files, +150/-139 (mostly import ordering).
 - New lint findings: 5 errors (lint/correctness/noUnsafeOptionalChaining, all in src/commands/configure.test.ts) and ~145 warnings (113 noUnusedFunctionParameters, 14 noUnusedVariables, 14 noUnusedImports, a few others). Warnings do not fail `biome check`; the 5 errors need a small test fix or the rule configured.
+
+## Phase 2a
+
+Fixed the 5 noUnsafeOptionalChaining cases in src/commands/configure.test.ts by falling back to an empty list (`(q?.choices ?? []) as Array<...>`) instead of disabling the rule. A missing question still fails the test (the expected choices do not match an empty list) instead of throwing a TypeError. Clean under biome 1.9.4 and under biome 2.6.10 lint (error level).
 <!-- SECTION:NOTES:END -->

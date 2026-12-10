@@ -451,7 +451,7 @@ describe("configure --step", () => {
 		expect(jira.getProjectIssueTypes).toHaveBeenCalledWith("WEB");
 		const projectQuestion = asked.find((q) => q.name === "project");
 		expect(
-			(projectQuestion?.choices as Array<{ value: string }>).map(
+			((projectQuestion?.choices ?? []) as Array<{ value: string }>).map(
 				(c) => c.value,
 			),
 		).toEqual(["API", "WEB", "__manual__"]);
@@ -499,7 +499,7 @@ describe("configure --step", () => {
 		expect(printed()).toContain("Backlog statuses: To Do, In Progress, Done");
 		const list = asked.find((q) => q.name === "jiraStatuses");
 		const choices = (
-			list?.choices as Array<{
+			(list?.choices ?? []) as Array<{
 				title: string;
 				value: string;
 				selected: boolean;
@@ -549,7 +549,7 @@ describe("configure --step", () => {
 		// init's defaults are not ticked just because they are mapped
 		const list = asked.find((q) => q.name === "jiraStatuses");
 		expect(
-			(list?.choices as Array<{ value: string; selected: boolean }>)
+			((list?.choices ?? []) as Array<{ value: string; selected: boolean }>)
 				.filter((c) => !c.selected)
 				.map((c) => c.value),
 		).toEqual(["To Do", "Done"]);
@@ -590,7 +590,9 @@ describe("configure --step", () => {
 		expect(jira.listBoards).toHaveBeenCalledWith({ projectKey: "API" });
 		const boardQuestion = asked.find((q) => q.name === "board");
 		expect(
-			(boardQuestion?.choices as Array<{ value: string }>).map((c) => c.value),
+			((boardQuestion?.choices ?? []) as Array<{ value: string }>).map(
+				(c) => c.value,
+			),
 		).toEqual(["12", "__manual__", "__skip__"]);
 		const config = readConfig();
 		expect(config.fieldMappings).toContainEqual({
@@ -828,10 +830,9 @@ describe("configure --step", () => {
 		expect(result.completed).toEqual(["fields"]);
 		const search = asked.find((q) => q.name === "jiraField");
 		const titles = new Map(
-			(search?.choices as Array<{ title: string; value: string }>).map((c) => [
-				c.value,
-				c.title,
-			]),
+			((search?.choices ?? []) as Array<{ title: string; value: string }>).map(
+				(c) => [c.value, c.title],
+			),
 		);
 		expect(titles.get("summary")).toContain("synced by default as title");
 		expect(titles.get("priority")).toContain("synced by default");
