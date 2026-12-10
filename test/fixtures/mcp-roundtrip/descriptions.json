@@ -1,0 +1,7 @@
+{
+	"plain": "A plain paragraph.\n\nA second paragraph with **bold** and `code`.",
+	"nested-list": "Steps:\n\n- Parent item\n  - Child item\n    - Grandchild item\n- Second parent\n\n1. First\n   1. Nested first\n2. Second",
+	"loose-bullet-list": "Notes:\n\n- First point\n\n- Second point\n\n- Third point",
+	"key-after-link": "See [the design doc](https://example.com/design) [PROJ-12] for context.\n\nBlocked by [PROJ-7].",
+	"link-titles": "Links: [Docs [v2]](https://example.com/docs) and [plain](https://example.com/a_b) and <https://example.com/auto>."
+}

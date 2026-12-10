@@ -10,7 +10,12 @@ import {
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { cleanupDir, uniqueTestDir, writeJson } from "../../test/helpers/fs.ts";
-import { checkConfigFile, checkFieldMappings } from "./doctor.ts";
+import { DEFAULT_MCP_ATLASSIAN_IMAGE } from "../integrations/mcp-image.ts";
+import {
+	checkConfigFile,
+	checkFieldMappings,
+	checkMcpImage,
+} from "./doctor.ts";
 import { initCommand } from "./init.ts";
 
 describe("doctor: configuration", () => {
@@ -189,10 +194,78 @@ describe("doctor: field mappings", () => {
 		expect(jira.getProjectIssueTypes).not.toHaveBeenCalled();
 	});
 
+	it("rejects a mapping to a key MCP Atlassian reserves", async () => {
+		configure([
+			{
+				backlog: "frontmatter:issue",
+				jira: "issue_key",
+				type: "string",
+				direction: "both",
+			},
+		]);
+		const jira = fakeJira();
+		await expect(checkFieldMappings(jira, testDir)).rejects.toThrow(
+			'"issue_key" is not a Jira field',
+		);
+		expect(jira.searchFields).not.toHaveBeenCalled();
+	});
+
 	it("reports invalid mapping configuration", async () => {
 		configure([{ backlog: "frontmatter:jira_key", jira: "x", type: "number" }]);
 		await expect(checkFieldMappings(fakeJira(), testDir)).rejects.toThrow(
 			"Invalid fieldMappings",
 		);
+	});
+});
+
+describe("doctor: MCP Atlassian image", () => {
+	async function run(options: Parameters<typeof checkMcpImage>[0]) {
+		const { logger } = await import("../utils/logger.ts");
+		const info = spyOn(logger, "info");
+		const warn = spyOn(logger, "warn");
+		try {
+			const warnings = checkMcpImage(options);
+			return {
+				warnings,
+				info: info.mock.calls.map((call) => String(call[0])),
+				warn: warn.mock.calls.map((call) => String(call[0])),
+			};
+		} finally {
+			info.mockRestore();
+			warn.mockRestore();
+		}
+	}
+
+	it("reports the tested default", async () => {
+		const { warnings, info, warn } = await run({});
+		expect(warnings).toBe(0);
+		expect(warn).toEqual([]);
+		expect(info).toEqual([
+			`  ✓ MCP Atlassian image: ${DEFAULT_MCP_ATLASSIAN_IMAGE}`,
+		]);
+	});
+
+	it("warns when the image is overridden", async () => {
+		const { warnings, warn } = await run({
+			dockerImage: "ghcr.io/sooperset/mcp-atlassian:0.23.1",
+		});
+		expect(warnings).toBe(1);
+		expect(warn[0]).toContain(
+			"MCP Atlassian image: ghcr.io/sooperset/mcp-atlassian:0.23.1 is not the tested default",
+		);
+		expect(warn[0]).toContain("mcp.dockerImage");
+	});
+
+	it("names an external server and skips the image without Docker fallback", async () => {
+		const { warnings, info } = await run({
+			useExternalServer: true,
+			serverCommand: "uvx",
+			fallbackToDocker: false,
+			dockerImage: "other:1",
+		});
+		expect(warnings).toBe(0);
+		expect(info).toEqual([
+			"  ✓ MCP Atlassian: external server (uvx); its version is not checked",
+		]);
 	});
 });

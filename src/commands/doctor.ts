@@ -7,7 +7,8 @@ import {
 	isJiraCloudUrl,
 } from "../integrations/jira-hierarchy.ts";
 import type { JiraSprint } from "../integrations/jira-sprints.ts";
-import { JiraClient } from "../integrations/jira.ts";
+import { JiraClient, type JiraClientOptions } from "../integrations/jira.ts";
+import { describeMcpImage } from "../integrations/mcp-image.ts";
 import {
 	MilestoneAdapter,
 	readMilestoneRefusals,
@@ -194,6 +195,31 @@ export async function checkConfigFile(cwd = process.cwd()): Promise<void> {
 	}
 
 	logger.info("  ✓ Configuration file valid");
+}
+
+/**
+ * Report the MCP Atlassian image commands start, warning when it is not the
+ * tested, digest-pinned default. Returns the number of warnings.
+ */
+export function checkMcpImage(
+	options: JiraClientOptions = getJiraClientOptions(),
+): number {
+	const report = describeMcpImage(options.dockerImage);
+	if (options.useExternalServer) {
+		logger.info(
+			`  ✓ MCP Atlassian: external server (${options.serverCommand || "mcp-atlassian"}); its version is not checked`,
+		);
+		if (options.fallbackToDocker === false) return 0;
+	}
+	const role = options.useExternalServer ? "Docker fallback image" : "image";
+	if (report.isDefault) {
+		logger.info(`  ✓ MCP Atlassian ${role}: ${report.image}`);
+		return 0;
+	}
+	logger.warn(
+		`  ⚠ MCP Atlassian ${role}: ${report.image} is ${report.warning} (set by mcp.dockerImage in .backlog-jira/config.json)`,
+	);
+	return 1;
 }
 
 /**
@@ -539,6 +565,11 @@ export async function runDoctor(): Promise<DoctorResult> {
 		{ name: "Dependencies", fn: checkNodeModules, critical: true },
 		{ name: "Configuration", fn: () => checkConfigFile(), critical: true },
 		{ name: "Database", fn: checkDatabasePerms, critical: true },
+		{
+			name: "MCP Atlassian image",
+			fn: async () => checkMcpImage(),
+			critical: false,
+		},
 		{ name: "MCP Connectivity", fn: checkMCPConnectivity, critical: true },
 		{ name: "Field mappings", fn: checkFieldMappingsWithJira, critical: true },
 		{ name: "Sprint sync", fn: checkSprintSyncWithJira, critical: true },

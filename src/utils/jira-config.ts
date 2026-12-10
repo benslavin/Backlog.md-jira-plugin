@@ -4,6 +4,7 @@ import type { JiraClientOptions } from "../integrations/jira.ts";
 import { logger } from "./logger.ts";
 
 interface McpConfig {
+	dockerImage?: string;
 	useExternalServer?: boolean;
 	serverCommand?: string;
 	serverArgs?: string[];
@@ -16,6 +17,7 @@ interface McpConfig {
  * - mcp.serverArgs for Docker args (e.g., --dns, --dns-search)
  * - mcp.useExternalServer/serverCommand/serverArgs for external server
  * - mcp.envVars to pass extra env vars into MCP process/container
+ * - mcp.dockerImage to run another MCP Atlassian image than the pinned default
  */
 export function jiraClientOptionsFromConfig(
 	config: unknown,
@@ -38,6 +40,9 @@ export function jiraClientOptionsFromConfig(
 	}
 	if (typeof mcp.fallbackToDocker === "boolean") {
 		options.fallbackToDocker = mcp.fallbackToDocker;
+	}
+	if (typeof mcp.dockerImage === "string" && mcp.dockerImage.trim()) {
+		options.dockerImage = mcp.dockerImage.trim();
 	}
 	if (typeof mcp.serverCommand === "string") {
 		options.serverCommand = mcp.serverCommand;

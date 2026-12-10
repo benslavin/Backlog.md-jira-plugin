@@ -7,6 +7,7 @@ import {
 	expect,
 	it,
 	mock,
+	spyOn,
 } from "bun:test";
 import { join } from "node:path";
 import { cleanupDir, uniqueTestDir, writeJson } from "../../test/helpers/fs.ts";
@@ -313,6 +314,61 @@ describe("createIssue", () => {
 		const createCall = mockJiraClient.createIssue.mock.calls[0];
 		const options = createCall[3];
 		expect(options?.assignee).toBe("testuser");
+	});
+
+	it("sends the mapped Jira user for a mapped assignee", async () => {
+		writeJson(join(configDir, "config.json"), {
+			jira: { projectKey: "TEST", issueType: "Task" },
+			backlog: { assigneeMapping: { testuser: "jane@example.com" } },
+		});
+		const result = await createIssue({ taskId: "task-123", configDir });
+		expect(result.success).toBe(true);
+		expect(mockJiraClient.createIssue.mock.calls[0][3]?.assignee).toBe(
+			"jane@example.com",
+		);
+	});
+
+	it("creates the issue unassigned when Jira cannot resolve the assignee", async () => {
+		mockJiraClient.createIssue.mockImplementationOnce(async () => {
+			throw new Error(
+				"MCP tool jira_create_issue failed with a server-side error.\nOriginal error: Error calling tool 'create_issue': Could not resolve assignee: No user found matching 'testuser'",
+			);
+		});
+		const warn = spyOn(console, "warn").mockImplementation(() => {});
+		try {
+			const result = await createIssue({ taskId: "task-123", configDir });
+
+			expect(result.success).toBe(true);
+			expect(result.jiraKey).toBe("TEST-123");
+			const calls = mockJiraClient.createIssue.mock.calls;
+			expect(calls).toHaveLength(2);
+			expect(calls[0][3]?.assignee).toBe("testuser");
+			expect(calls[1][3]?.assignee).toBeUndefined();
+			expect(calls[1][3]?.labels).toEqual(["test", "feature"]);
+			const warning = warn.mock.calls.map((c) => String(c[0])).join("\n");
+			expect(warning).toContain('could not resolve the assignee "testuser"');
+			expect(warning).toContain("TEST-123 was created unassigned");
+
+			// The Jira snapshot records the issue as unassigned, so the next
+			// pull does not clear the task's assignee
+			const { FrontmatterStore } = require("../state/store.ts");
+			const snapshots = new FrontmatterStore().getSnapshots("task-123");
+			expect(snapshots.jira.hash).not.toBe(snapshots.backlog.hash);
+			expect(JSON.parse(snapshots.backlog.payload).assignee).toBe("@testuser");
+		} finally {
+			warn.mockRestore();
+		}
+	});
+
+	it("does not retry a create that failed for another reason", async () => {
+		mockJiraClient.createIssue.mockImplementationOnce(async () => {
+			throw new Error(
+				"MCP tool jira_create_issue failed: Field 'x' is invalid",
+			);
+		});
+		const result = await createIssue({ taskId: "task-123", configDir });
+		expect(result.success).toBe(false);
+		expect(mockJiraClient.createIssue).toHaveBeenCalledTimes(1);
 	});
 
 	it("should pass labels to Jira", async () => {

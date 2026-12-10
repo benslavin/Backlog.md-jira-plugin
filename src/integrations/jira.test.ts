@@ -4,6 +4,7 @@ import {
 	type JiraClientOptions,
 	getJsonErrorText,
 } from "./jira.ts";
+import { DEFAULT_MCP_ATLASSIAN_IMAGE } from "./mcp-image.ts";
 
 describe("JiraClient", () => {
 	describe("searchIssues", () => {
@@ -122,6 +123,62 @@ describe("JiraClient", () => {
 					labels: ["backend", "api"],
 				}),
 			});
+		});
+	});
+
+	describe("setIssueParent", () => {
+		// MCP Atlassian 0.24.10's refusal, as callMcpTool reports it
+		const refusal = new Error(
+			"MCP tool jira_update_issue failed with a server-side error.\nOriginal error: Error calling tool 'update_issue': Clearing an issue's parent with parent=None, parent='', or {\"parent\": null} is supported only on Jira Cloud. Jira Server/Data Center rejects this parent update format. To clear an Epic Link on Server/DC, update its custom field directly, for example {\"customfield_10014\": null}, using the field ID returned by jira_search_fields.",
+		);
+
+		function clientRefusingClear(epicLinkFieldId: string | null) {
+			const client = new JiraClient();
+			const internal = client as unknown as {
+				callMcpTool: unknown;
+				getEpicLinkFieldId: unknown;
+			};
+			internal.callMcpTool = mock(() => Promise.reject(refusal));
+			internal.getEpicLinkFieldId = mock(async () => epicLinkFieldId);
+			return client;
+		}
+
+		it("clears a parent through the parent field", async () => {
+			const client = new JiraClient();
+			const callMcpToolMock = mock(() => Promise.resolve({}));
+			(client as unknown as { callMcpTool: unknown }).callMcpTool =
+				callMcpToolMock;
+			await client.setIssueParent("PROJ-2", null, "parent");
+			expect(callMcpToolMock).toHaveBeenCalledWith("jira_update_issue", {
+				issue_key: "PROJ-2",
+				fields: JSON.stringify({ parent: null }),
+			});
+		});
+
+		it("reports the Epic Link path when Server/DC refuses to clear the parent field", async () => {
+			const withField = clientRefusingClear("customfield_10014");
+			const error = await withField
+				.setIssueParent("PROJ-2", null, "parent")
+				.catch((e: Error) => e);
+			expect(String(error)).toContain(
+				"Jira Server/Data Center cannot clear PROJ-2's parent through the parent field",
+			);
+			expect(String(error)).toContain(
+				"Clear the Epic Link (customfield_10014)",
+			);
+			expect(String(error)).not.toContain("Error calling tool");
+
+			const withoutField = clientRefusingClear(null);
+			await expect(
+				withoutField.setIssueParent("PROJ-2", null, "parent"),
+			).rejects.toThrow("Set jira.epicLinkField");
+		});
+
+		it("passes other parent errors through", async () => {
+			const client = clientRefusingClear(null);
+			await expect(
+				client.setIssueParent("PROJ-2", "PROJ-1", "parent"),
+			).rejects.toBe(refusal);
 		});
 	});
 
@@ -648,10 +705,20 @@ describe("JiraClient", () => {
 				fallbackToDocker: boolean;
 			};
 			expect(clientInternal.useExternalServer).toBe(false);
+			expect(clientInternal.dockerImage).toBe(DEFAULT_MCP_ATLASSIAN_IMAGE);
 			expect(clientInternal.dockerImage).toBe(
-				"ghcr.io/sooperset/mcp-atlassian:latest",
+				"ghcr.io/sooperset/mcp-atlassian:0.24.10@sha256:e8e3f1be949fca69f41727fda254fe6ec62ff0793987b0a31af93be00a255e23",
 			);
 			expect(clientInternal.fallbackToDocker).toBe(true);
+		});
+
+		it("runs an overridden Docker image", () => {
+			const client = new JiraClient({
+				dockerImage: "ghcr.io/sooperset/mcp-atlassian:0.23.1",
+			});
+			expect((client as unknown as { dockerImage: string }).dockerImage).toBe(
+				"ghcr.io/sooperset/mcp-atlassian:0.23.1",
+			);
 		});
 
 		it("should create client with external server configuration", () => {

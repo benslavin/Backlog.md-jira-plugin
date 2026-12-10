@@ -73,4 +73,15 @@ describe("jiraClientOptionsFromConfig", () => {
 		expect(options.extraEnv).not.toBe(envVars);
 		expect(jiraClientOptionsFromConfig({})).toEqual({});
 	});
+
+	it("reads an MCP Atlassian image override and ignores a blank one", () => {
+		expect(
+			jiraClientOptionsFromConfig({
+				mcp: { dockerImage: " ghcr.io/sooperset/mcp-atlassian:0.23.1 " },
+			}).dockerImage,
+		).toBe("ghcr.io/sooperset/mcp-atlassian:0.23.1");
+		expect(
+			jiraClientOptionsFromConfig({ mcp: { dockerImage: " " } }).dockerImage,
+		).toBeUndefined();
+	});
 });

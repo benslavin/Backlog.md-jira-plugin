@@ -3,10 +3,13 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import chalk from "chalk";
 import type { Command } from "commander";
+import { DEFAULT_MCP_ATLASSIAN_IMAGE } from "../integrations/mcp-image.ts";
 import { logger } from "../utils/logger.ts";
 import type { JiraConfig } from "./init.ts";
 
 export interface McpConfig {
+	/** Docker image to run instead of the pinned default */
+	dockerImage?: string;
 	serverCommand?: string;
 	serverArgs?: string[];
 	fallbackToDocker?: boolean;
@@ -340,7 +343,9 @@ async function startDockerServer(
 	debug?: boolean,
 	verbose?: boolean,
 ): Promise<void> {
-	const dockerImage = "ghcr.io/sooperset/mcp-atlassian:latest";
+	const dockerImage =
+		(typeof config.dockerImage === "string" && config.dockerImage.trim()) ||
+		DEFAULT_MCP_ATLASSIAN_IMAGE;
 	const dockerArgs = ["run", "--rm", "-i"];
 
 	// Add environment variables

@@ -4,6 +4,17 @@ This project is a fork of [eciuca/Backlog.md-jira-plugin](https://github.com/eci
 
 ## [Unreleased]
 
+### Changed
+
+- Every command runs MCP Atlassian 0.24.10, pinned by digest (`ghcr.io/sooperset/mcp-atlassian:0.24.10@sha256:e8e3f1be…`), instead of `ghcr.io/sooperset/mcp-atlassian:latest`, whose version depended on each machine's Docker cache (0.23.1 on a stale cache, 0.24.10 on a fresh pull). `mcp.dockerImage` in `.backlog-jira/config.json` runs another image, and `backlog-jira doctor` reports the image in use and warns when it is not the tested default. MCP Atlassian 0.24.0 and later honour `REQUESTS_CA_BUNDLE` and `CURL_CA_BUNDLE` (see the README for passing a CA bundle into the container).
+- After upgrading, Jira Server/Data Center descriptions with nested lists, an issue key in brackets after a link (`[PROJ-12]` is now read as `PROJ-12`) or link titles read back differently, as 0.24.10 converts them more faithfully: the next `sync` or `pull` rebaselines such a task when the contents match, or pulls the new reading once. It is not pushed back.
+
+### Fixed
+
+- `create-issue`, and `push` of a task with no issue, create the issue unassigned and print a warning naming the assignee when Jira cannot resolve the task's assignee. MCP Atlassian 0.24.10 refuses to create such an issue, where earlier versions created it unassigned. The issue is recorded as unassigned, so the next pull keeps the task's assignee. `create-issue` now sends the assignee through the assignee mapping (`backlog-jira map-assignees`), as push does, and falls back to the Backlog name without its `@`.
+- Field mappings to `self`, `fields`, `return_fields` or `issue_key` are rejected by `map-fields add` and `doctor`: MCP Atlassian 0.24.9 refuses these keys in issue updates, so such a mapping could never be pushed.
+- Clearing a task's parent on Jira Server/Data Center through the parent field, which MCP Atlassian 0.24.0 refuses there, reports that the epic is cleared through the Epic Link field and how (the Epic Link field id, or `jira.epicLinkField`) instead of the raw tool error.
+
 ## [0.3.5] - 2026-10-19
 
 ### Fixed

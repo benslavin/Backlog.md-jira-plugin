@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { BacklogClient, type BacklogTask } from "../integrations/backlog.ts";
 import { JiraClient, type JiraIssue } from "../integrations/jira.ts";
 import { FrontmatterStore } from "../state/store.ts";
+import { mapBacklogAssigneeToJira } from "../utils/assignee-mapping.ts";
 import {
 	type FieldMapping,
 	FieldMappingConfigError,
@@ -28,6 +29,7 @@ import {
 	recordPartialPush,
 } from "../utils/mapped-field-sync.ts";
 import {
+	type NormalizedPayload,
 	computeHash,
 	mergeDescriptionWithAc,
 	normalizeBacklogTask,
@@ -243,7 +245,11 @@ export async function createIssue(
 			{ taskId, projectKey, issueType: finalIssueType },
 			"Creating Jira issue",
 		);
-		const { issue: createdIssue, failures } = await createIssueWithMappedFields(
+		const {
+			issue: createdIssue,
+			failures,
+			unresolvedAssignee,
+		} = await createIssueWithMappedFields(
 			jira,
 			projectKey,
 			finalIssueType,
@@ -262,6 +268,11 @@ export async function createIssue(
 			{ taskId, jiraKey: createdIssue.key },
 			"Successfully created Jira issue",
 		);
+		if (unresolvedAssignee) {
+			console.warn(
+				`⚠ Jira could not resolve the assignee "${unresolvedAssignee}" (${task.assignee}), so ${createdIssue.key} was created unassigned. Map the assignee with: backlog-jira map-assignees add`,
+			);
+		}
 
 		// Create mapping
 		store.addMapping(taskId, createdIssue.key);
@@ -299,17 +310,19 @@ export async function createIssue(
 			const backlogHash = computeHash(backlogPayload);
 			const jiraPayload = normalizeJiraIssue(createdIssue);
 			// The created issue is as the task describes it, with the parent
-			// it was created under
-			let jiraHash = backlogHash;
+			// it was created under, and unassigned when Jira could not resolve
+			// the assignee (so the next pull keeps the task's assignee)
+			const created: NormalizedPayload = { ...backlogPayload };
+			if (unresolvedAssignee) created.assignee = undefined;
 			if (jiraPayload.parent !== undefined) {
 				jiraPayload.parent = parentKey ?? "";
-				if (backlogPayload.parent !== jiraPayload.parent) {
-					jiraHash = computeHash({
-						...backlogPayload,
-						parent: jiraPayload.parent,
-					});
-				}
+				created.parent = jiraPayload.parent;
 			}
+			const jiraHash =
+				created.assignee === backlogPayload.assignee &&
+				created.parent === backlogPayload.parent
+					? backlogHash
+					: computeHash(created);
 			store.setSnapshot(taskId, "backlog", backlogHash, backlogPayload);
 			store.setSnapshot(taskId, "jira", jiraHash, jiraPayload);
 
@@ -462,8 +475,11 @@ function buildJiraIssueFromBacklogTask(
 	// Status (will be handled by status mapping if needed)
 	const status = task.status;
 
-	// Assignee (remove @ prefix if present)
-	const assignee = task.assignee?.replace(/^@/, "");
+	// Assignee: the configured mapping, else the Backlog name without its @
+	const assignee = task.assignee
+		? (mapBacklogAssigneeToJira(task.assignee) ??
+			task.assignee.replace(/^@/, ""))
+		: undefined;
 
 	// Priority (map from Backlog to Jira)
 	const priority = task.priority

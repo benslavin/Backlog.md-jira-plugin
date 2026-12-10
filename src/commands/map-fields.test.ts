@@ -99,6 +99,17 @@ describe("map-fields", () => {
 				),
 			).toThrow(/"type" must be one of/);
 		});
+
+		it("rejects a Jira field MCP Atlassian reserves", () => {
+			for (const jira of ["self", "fields", "return_fields", "issue_key"]) {
+				expect(() =>
+					addFieldMapping(
+						{},
+						{ backlog: "frontmatter:x", jira, type: "string" },
+					),
+				).toThrow(`"${jira}" is not a Jira field`);
+			}
+		});
 	});
 
 	describe("removeFieldMapping", () => {

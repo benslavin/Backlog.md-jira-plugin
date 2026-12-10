@@ -214,6 +214,17 @@ const FRONTMATTER_KEY_PATTERN = /^[A-Za-z_][A-Za-z0-9_-]*$/;
 const JIRA_FIELD_PATTERN = /^(customfield_\d+|[A-Za-z][A-Za-z0-9_]*)$/;
 
 /**
+ * Keys MCP Atlassian (0.24.9+) refuses inside jira_update_issue's `fields` and
+ * `additional_fields`, so a mapping to one of them could never be pushed
+ */
+export const RESERVED_JIRA_FIELD_KEYS: ReadonlySet<string> = new Set([
+	"self",
+	"fields",
+	"return_fields",
+	"issue_key",
+]);
+
+/**
  * Validate a Backlog target, returning an error message or null if valid
  */
 export function validateBacklogTarget(target: string): string | null {
@@ -330,6 +341,10 @@ export function validateFieldMappings(raw: unknown): {
 		} else if (!JIRA_FIELD_PATTERN.test(e.jira.trim())) {
 			entryErrors.push(
 				`${label}: "${e.jira}" is not a valid Jira field ID (use customfield_NNNNN or a system field name)`,
+			);
+		} else if (RESERVED_JIRA_FIELD_KEYS.has(e.jira.trim())) {
+			entryErrors.push(
+				`${label}: "${e.jira.trim()}" is not a Jira field: MCP Atlassian reserves ${[...RESERVED_JIRA_FIELD_KEYS].join(", ")} and refuses them in issue updates`,
 			);
 		}
 

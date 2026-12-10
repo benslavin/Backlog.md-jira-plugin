@@ -74,6 +74,7 @@ Edit `.backlog-jira/config.json` to add MCP server configuration:
 | `serverCommand` | Command to connect to MCP server | `"mcp-atlassian"` |
 | `serverArgs` | Additional arguments for server command | `[]` |
 | `fallbackToDocker` | Fall back to Docker if external server fails | `true` |
+| `dockerImage` | Docker image to run instead of the tested default | MCP Atlassian 0.24.10, pinned by digest |
 | `dnsServers` | Array of DNS server IPs for MCP server process | `[]` |
 | `dnsSearchDomains` | Array of DNS search domains for MCP server process | `[]` |
 

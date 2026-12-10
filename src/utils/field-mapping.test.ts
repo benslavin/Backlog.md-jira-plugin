@@ -129,6 +129,24 @@ describe("validateFieldMappings", () => {
 		]);
 	});
 
+	it("rejects the keys MCP Atlassian reserves in issue updates", () => {
+		const { mappings, errors } = validateFieldMappings(
+			["self", "fields", "return_fields", "issue_key"].map((jira, i) => ({
+				backlog: `frontmatter:reserved_${i}`,
+				jira,
+				type: "string",
+				direction: i % 2 ? "pull" : "push",
+			})),
+		);
+		expect(mappings).toEqual([]);
+		expect(errors).toEqual(
+			["self", "fields", "return_fields", "issue_key"].map(
+				(jira, i) =>
+					`fieldMappings[${i}]: "${jira}" is not a Jira field: MCP Atlassian reserves self, fields, return_fields, issue_key and refuses them in issue updates`,
+			),
+		);
+	});
+
 	it("rejects unknown native targets", () => {
 		const { errors } = validateFieldMappings([
 			{ backlog: "title", jira: "customfield_1", type: "string" },

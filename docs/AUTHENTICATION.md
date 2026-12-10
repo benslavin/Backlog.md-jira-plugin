@@ -164,7 +164,11 @@ A successful test will show:
 
 ### "Cannot find module" or similar errors
 - Ensure the plugin is built: `npm run build`
-- Verify Docker image is available: `docker pull ghcr.io/sooperset/mcp-atlassian:latest`
+- Verify the Docker image is available: `docker pull ghcr.io/sooperset/mcp-atlassian:0.24.10@sha256:e8e3f1be949fca69f41727fda254fe6ec62ff0793987b0a31af93be00a255e23` (`backlog-jira doctor` shows the image in use; `mcp.dockerImage` in `.backlog-jira/config.json` overrides it)
+
+### SSL certificate errors behind a corporate proxy
+- MCP Atlassian 0.24.0 and later honour `REQUESTS_CA_BUNDLE` and `CURL_CA_BUNDLE`
+- With Docker, mount the bundle into the container and point the variable at it in `.backlog-jira/config.json`: `"mcp": { "serverArgs": ["-v", "/path/to/ca.pem:/certs/ca.pem:ro"], "envVars": { "REQUESTS_CA_BUNDLE": "/certs/ca.pem" } }`
 
 ---
 

@@ -24506,6 +24506,8 @@ function validateFieldMappings(raw) {
       entryErrors.push(`${label}: "jira" is required`);
     } else if (!JIRA_FIELD_PATTERN.test(e.jira.trim())) {
       entryErrors.push(`${label}: "${e.jira}" is not a valid Jira field ID (use customfield_NNNNN or a system field name)`);
+    } else if (RESERVED_JIRA_FIELD_KEYS.has(e.jira.trim())) {
+      entryErrors.push(`${label}: "${e.jira.trim()}" is not a Jira field: MCP Atlassian reserves ${[...RESERVED_JIRA_FIELD_KEYS].join(", ")} and refuses them in issue updates`);
     }
     if (typeof e.type !== "string" || !FIELD_MAPPING_TYPES.includes(e.type)) {
       entryErrors.push(`${label}: "type" must be one of ${[...FIELD_MAPPING_TYPES, SPRINT_MAPPING_TYPE].join(", ")}`);
@@ -25093,7 +25095,7 @@ function buildJiraValueUpdates(values, issue) {
   }
   return result;
 }
-var FIELD_MAPPING_TYPES, FIELD_MAPPING_DIRECTIONS, NATIVE_BACKLOG_TARGETS, CORE_OVERRIDE_TARGETS, ARRAY_NATIVE_TARGETS, FRONTMATTER_PREFIX = "frontmatter:", RESERVED_FRONTMATTER_KEYS, SPRINT_MAPPING_TYPE = "sprint", SPRINT_PULL_SCOPES, SPRINT_ONLY_KEYS, FieldMappingConfigError, PRIORITY_SYSTEM_FIELD = "priority", BACKLOG_PRIORITIES, DEFAULT_PRIORITY_MAPPING, FRONTMATTER_KEY_PATTERN, JIRA_FIELD_PATTERN, COMMENT_SEPARATOR = " | ", MCP_FIELD_ALIASES, MCP_RETURNED_SYSTEM_FIELDS, DEFAULT_ISSUE_FIELDS, FieldValueError, JIRA_LIST_FIELDS, ACCOUNT_ID_PATTERN;
+var FIELD_MAPPING_TYPES, FIELD_MAPPING_DIRECTIONS, NATIVE_BACKLOG_TARGETS, CORE_OVERRIDE_TARGETS, ARRAY_NATIVE_TARGETS, FRONTMATTER_PREFIX = "frontmatter:", RESERVED_FRONTMATTER_KEYS, SPRINT_MAPPING_TYPE = "sprint", SPRINT_PULL_SCOPES, SPRINT_ONLY_KEYS, FieldMappingConfigError, PRIORITY_SYSTEM_FIELD = "priority", BACKLOG_PRIORITIES, DEFAULT_PRIORITY_MAPPING, FRONTMATTER_KEY_PATTERN, JIRA_FIELD_PATTERN, RESERVED_JIRA_FIELD_KEYS, COMMENT_SEPARATOR = " | ", MCP_FIELD_ALIASES, MCP_RETURNED_SYSTEM_FIELDS, DEFAULT_ISSUE_FIELDS, FieldValueError, JIRA_LIST_FIELDS, ACCOUNT_ID_PATTERN;
 var init_field_mapping = __esm(() => {
   init_assignee_mapping();
   init_frontmatter();
@@ -25190,6 +25192,12 @@ ${errors.map((e) => `  - ${e}`).join(`
   });
   FRONTMATTER_KEY_PATTERN = /^[A-Za-z_][A-Za-z0-9_-]*$/;
   JIRA_FIELD_PATTERN = /^(customfield_\d+|[A-Za-z][A-Za-z0-9_]*)$/;
+  RESERVED_JIRA_FIELD_KEYS = new Set([
+    "self",
+    "fields",
+    "return_fields",
+    "issue_key"
+  ]);
   MCP_FIELD_ALIASES = {
     timeoriginalestimate: {
       request: "timetracking",
@@ -26414,7 +26422,30 @@ var init_jira_hierarchy = __esm(() => {
   SUBTASK_TYPE = /^sub-?task$/i;
 });
 
+// src/integrations/mcp-image.ts
+function describeMcpImage(image) {
+  const used = image?.trim() || DEFAULT_MCP_ATLASSIAN_IMAGE;
+  if (used === DEFAULT_MCP_ATLASSIAN_IMAGE) {
+    return { image: used, isDefault: true };
+  }
+  const pinned = used.includes("@sha256:");
+  return {
+    image: used,
+    isDefault: false,
+    warning: `not the tested default (MCP Atlassian ${TESTED_MCP_ATLASSIAN_VERSION}, ${DEFAULT_MCP_ATLASSIAN_IMAGE})${pinned ? "" : "; the image is not pinned by digest, so the version that runs depends on the Docker cache"}`
+  };
+}
+var TESTED_MCP_ATLASSIAN_VERSION = "0.24.10", DEFAULT_MCP_ATLASSIAN_IMAGE;
+var init_mcp_image = __esm(() => {
+  DEFAULT_MCP_ATLASSIAN_IMAGE = `ghcr.io/sooperset/mcp-atlassian:${TESTED_MCP_ATLASSIAN_VERSION}@sha256:e8e3f1be949fca69f41727fda254fe6ec62ff0793987b0a31af93be00a255e23`;
+});
+
 // src/integrations/jira.ts
+function isParentClearRefusal(error) {
+  const message = error instanceof Error ? error.message : String(error);
+  return /clearing an issue's parent[\s\S]*supported only on Jira Cloud/i.test(message);
+}
+
 class JiraClient {
   client = null;
   connecting = null;
@@ -26430,7 +26461,7 @@ class JiraClient {
   extraIssueFields = [];
   serverStderr = "";
   constructor(options = {}) {
-    this.dockerImage = options.dockerImage || "ghcr.io/sooperset/mcp-atlassian:latest";
+    this.dockerImage = options.dockerImage?.trim() || DEFAULT_MCP_ATLASSIAN_IMAGE;
     this.useExternalServer = options.useExternalServer || false;
     this.serverCommand = options.serverCommand || "mcp-atlassian";
     this.serverArgs = options.serverArgs || [];
@@ -26905,7 +26936,14 @@ Current tool: ${toolName}`;
   }
   async setIssueParent(issueKey, parentKey, via) {
     if (via === "parent") {
-      await this.updateIssue(issueKey, { fields: { parent: parentKey } });
+      try {
+        await this.updateIssue(issueKey, { fields: { parent: parentKey } });
+      } catch (error) {
+        if (parentKey !== null || !isParentClearRefusal(error))
+          throw error;
+        const fieldId = await this.getEpicLinkFieldId().catch(() => null);
+        throw new Error(`Jira Server/Data Center cannot clear ${issueKey}'s parent through the parent field; its epic is cleared through the Epic Link field. ${fieldId ? `Clear the Epic Link (${fieldId}) of ${issueKey} in Jira, then pull.` : 'Set jira.epicLinkField in .backlog-jira/config.json to the Epic Link field id (find it with: backlog-jira map-fields discover --search "epic link"), then push again, or clear the Epic Link in Jira and pull.'}`);
+      }
       return;
     }
     const fieldId = await this.getEpicLinkFieldId();
@@ -27509,6 +27547,7 @@ var init_jira = __esm(() => {
   init_sprint_payload();
   init_jira_hierarchy();
   init_jira_sprints();
+  init_mcp_image();
   epicLinkFieldIds = new Map;
 });
 
@@ -27530,6 +27569,9 @@ function jiraClientOptionsFromConfig(config) {
   }
   if (typeof mcp.fallbackToDocker === "boolean") {
     options.fallbackToDocker = mcp.fallbackToDocker;
+  }
+  if (typeof mcp.dockerImage === "string" && mcp.dockerImage.trim()) {
+    options.dockerImage = mcp.dockerImage.trim();
   }
   if (typeof mcp.serverCommand === "string") {
     options.serverCommand = mcp.serverCommand;
@@ -28958,13 +29000,33 @@ async function updateIssueWithMappedFields(jira, issueKey, coreFields, mapped) {
   return failures;
 }
 async function createIssueWithMappedFields(jira, projectKey, issueType, summary, options, mapped) {
+  let unresolvedAssignee;
+  const create = async (createOptions) => {
+    const assignee = unresolvedAssignee ? undefined : createOptions.assignee;
+    try {
+      return await jira.createIssue(projectKey, issueType, summary, {
+        ...createOptions,
+        assignee
+      });
+    } catch (error) {
+      if (!assignee || !isUnresolvedAssigneeError(error))
+        throw error;
+      unresolvedAssignee = assignee;
+      logger.warn({ error: errorMessage(error), assignee }, "Jira could not resolve the assignee; creating the issue unassigned");
+      return jira.createIssue(projectKey, issueType, summary, {
+        ...createOptions,
+        assignee: undefined
+      });
+    }
+  };
+  const withAssignee = (result) => unresolvedAssignee ? { ...result, unresolvedAssignee } : result;
   const mappedIds = Object.keys(mapped.fields);
   try {
-    const issue = await jira.createIssue(projectKey, issueType, summary, {
+    const issue = await create({
       ...options,
       ...mappedIds.length > 0 ? { fields: { ...options.fields, ...mapped.fields } } : {}
     });
-    return { issue, failures: [...mapped.errors] };
+    return withAssignee({ issue, failures: [...mapped.errors] });
   } catch (error) {
     const message = errorMessage(error);
     if (!mappedIds.some((id) => message.includes(id))) {
@@ -28972,9 +29034,12 @@ async function createIssueWithMappedFields(jira, projectKey, issueType, summary,
     }
     logger.warn({ error: message, mappedFields: mappedIds }, "Create with mapped fields failed; creating without them");
   }
-  const issue = await jira.createIssue(projectKey, issueType, summary, options);
+  const issue = await create(options);
   const failures = await updateIssueWithMappedFields(jira, issue.key, {}, mapped);
-  return { issue, failures };
+  return withAssignee({ issue, failures });
+}
+function isUnresolvedAssigneeError(error) {
+  return /could not resolve assignee/i.test(errorMessage(error));
 }
 function payloadWithValuesFrom(payload, source, targets) {
   const result = {
@@ -29716,6 +29781,21 @@ async function checkConfigFile(cwd = process.cwd()) {
   }
   logger.info("  ✓ Configuration file valid");
 }
+function checkMcpImage(options = getJiraClientOptions()) {
+  const report = describeMcpImage(options.dockerImage);
+  if (options.useExternalServer) {
+    logger.info(`  ✓ MCP Atlassian: external server (${options.serverCommand || "mcp-atlassian"}); its version is not checked`);
+    if (options.fallbackToDocker === false)
+      return 0;
+  }
+  const role = options.useExternalServer ? "Docker fallback image" : "image";
+  if (report.isDefault) {
+    logger.info(`  ✓ MCP Atlassian ${role}: ${report.image}`);
+    return 0;
+  }
+  logger.warn(`  ⚠ MCP Atlassian ${role}: ${report.image} is ${report.warning} (set by mcp.dockerImage in .backlog-jira/config.json)`);
+  return 1;
+}
 async function checkFieldMappings(jira, cwd = process.cwd()) {
   const mappings = loadFieldMappings(cwd);
   if (mappings.length === 0) {
@@ -29924,6 +30004,11 @@ async function runDoctor() {
     { name: "Dependencies", fn: checkNodeModules, critical: true },
     { name: "Configuration", fn: () => checkConfigFile(), critical: true },
     { name: "Database", fn: checkDatabasePerms, critical: true },
+    {
+      name: "MCP Atlassian image",
+      fn: async () => checkMcpImage(),
+      critical: false
+    },
     { name: "MCP Connectivity", fn: checkMCPConnectivity, critical: true },
     { name: "Field mappings", fn: checkFieldMappingsWithJira, critical: true },
     { name: "Sprint sync", fn: checkSprintSyncWithJira, critical: true },
@@ -29968,6 +30053,7 @@ async function doctorCommand() {
 var init_doctor = __esm(() => {
   init_jira_hierarchy();
   init_jira();
+  init_mcp_image();
   init_milestones();
   init_sprint_registry();
   init_store();
@@ -31909,6 +31995,7 @@ import { readFileSync as readFileSync15 } from "node:fs";
 import { join as join15 } from "node:path";
 init_jira();
 init_store();
+init_assignee_mapping();
 init_field_mapping();
 init_frontmatter();
 init_id_resolver();
@@ -32079,7 +32166,11 @@ async function createIssue(options) {
       };
     }
     logger.info({ taskId, projectKey, issueType: finalIssueType }, "Creating Jira issue");
-    const { issue: createdIssue, failures } = await createIssueWithMappedFields(jira, projectKey, finalIssueType, issueData.summary, {
+    const {
+      issue: createdIssue,
+      failures,
+      unresolvedAssignee
+    } = await createIssueWithMappedFields(jira, projectKey, finalIssueType, issueData.summary, {
       description: issueData.description,
       assignee: issueData.assignee,
       priority: issueData.priority,
@@ -32087,6 +32178,9 @@ async function createIssue(options) {
       ...Object.keys(plan.fields).length > 0 ? { fields: plan.fields } : {}
     }, mappedUpdates);
     logger.info({ taskId, jiraKey: createdIssue.key }, "Successfully created Jira issue");
+    if (unresolvedAssignee) {
+      console.warn(`⚠ Jira could not resolve the assignee "${unresolvedAssignee}" (${task.assignee}), so ${createdIssue.key} was created unassigned. Map the assignee with: backlog-jira map-assignees add`);
+    }
     store.addMapping(taskId, createdIssue.key);
     logger.debug({ taskId, jiraKey: createdIssue.key }, "Created task-Jira mapping");
     if (parent.taskId && parent.taskId !== task.parent) {
@@ -32103,16 +32197,14 @@ async function createIssue(options) {
       const backlogPayload = normalizeBacklogTask(task);
       const backlogHash = computeHash(backlogPayload);
       const jiraPayload = normalizeJiraIssue(createdIssue);
-      let jiraHash = backlogHash;
+      const created = { ...backlogPayload };
+      if (unresolvedAssignee)
+        created.assignee = undefined;
       if (jiraPayload.parent !== undefined) {
         jiraPayload.parent = parentKey ?? "";
-        if (backlogPayload.parent !== jiraPayload.parent) {
-          jiraHash = computeHash({
-            ...backlogPayload,
-            parent: jiraPayload.parent
-          });
-        }
+        created.parent = jiraPayload.parent;
       }
+      const jiraHash = created.assignee === backlogPayload.assignee && created.parent === backlogPayload.parent ? backlogHash : computeHash(created);
       store.setSnapshot(taskId, "backlog", backlogHash, backlogPayload);
       store.setSnapshot(taskId, "jira", jiraHash, jiraPayload);
       store.updateSyncState(taskId, {
@@ -32195,7 +32287,7 @@ function buildJiraIssueFromBacklogTask(task, priorityMapping) {
   const summary = task.title;
   const description = task.acceptanceCriteria ? mergeDescriptionWithAc(task.description || "", task.acceptanceCriteria) : task.description;
   const status = task.status;
-  const assignee = task.assignee?.replace(/^@/, "");
+  const assignee = task.assignee ? mapBacklogAssigneeToJira(task.assignee) ?? task.assignee.replace(/^@/, "") : undefined;
   const priority = task.priority ? mapBacklogPriorityToJira(task.priority, priorityMapping) : undefined;
   const labels = task.labels;
   return {
@@ -33255,6 +33347,7 @@ function registerMapCommand(program) {
 
 // src/commands/mcp.ts
 init_source();
+init_mcp_image();
 import { spawn as spawn5 } from "node:child_process";
 import { existsSync as existsSync17, readFileSync as readFileSync18 } from "node:fs";
 import { join as join18 } from "node:path";
@@ -33429,7 +33522,7 @@ async function startExternalServer(config, envVars, dnsServers, dnsSearchDomains
   });
 }
 async function startDockerServer(config, envVars, dnsServers, dnsSearchDomains, debug, verbose) {
-  const dockerImage = "ghcr.io/sooperset/mcp-atlassian:latest";
+  const dockerImage = typeof config.dockerImage === "string" && config.dockerImage.trim() || DEFAULT_MCP_ATLASSIAN_IMAGE;
   const dockerArgs = ["run", "--rm", "-i"];
   dockerArgs.push("-e", "JIRA_URL");
   if (envVars.JIRA_PERSONAL_TOKEN) {
@@ -34808,7 +34901,7 @@ async function pushTask(taskId, context) {
       if (task.assignee && !mappedAssignee) {
         logger.warn({ taskId, assignee: task.assignee }, "No Jira user mapping found for Backlog assignee. Configure mapping with: backlog-jira map-assignees add");
       }
-      const { issue, failures } = await createIssueWithMappedFields(jira, projectKey, plan.issueType, task.title, {
+      const { issue, failures, unresolvedAssignee } = await createIssueWithMappedFields(jira, projectKey, plan.issueType, task.title, {
         description: descriptionWithAc,
         assignee: mappedAssignee || undefined,
         priority: task.priority && !overridden.has("priority") ? mapBacklogPriorityToJira(task.priority) : undefined,
@@ -34817,6 +34910,9 @@ async function pushTask(taskId, context) {
       }, mappedUpdates);
       if (parentFailure) {
         failures.push({ mapping: PARENT_LINK_MAPPING, error: parentFailure });
+      }
+      if (unresolvedAssignee) {
+        logger.warn(`Jira could not resolve the assignee "${unresolvedAssignee}" of ${taskId}, so ${issue.key} was created unassigned. Map the assignee with: backlog-jira map-assignees add`);
       }
       store.addMapping(taskId, issue.key);
       if (parentFailure)
@@ -34831,7 +34927,10 @@ async function pushTask(taskId, context) {
           jiraPayload.parent = plan.parentKey ?? "";
         }
         store.setSnapshot(taskId, "backlog", backlogHash, normalizeBacklogTask(task));
-        store.setSnapshot(taskId, "jira", backlogHash, jiraPayload);
+        store.setSnapshot(taskId, "jira", unresolvedAssignee ? computeHash({
+          ...normalizeBacklogTask(task),
+          assignee: undefined
+        }) : backlogHash, jiraPayload);
       }
       store.updateSyncState(taskId, {
         lastSyncAt: new Date().toISOString()

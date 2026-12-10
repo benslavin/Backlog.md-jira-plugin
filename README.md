@@ -141,7 +141,7 @@ Before installing the plugin, ensure you have:
 
 2. **MCP Atlassian Server** available
    - Project: https://github.com/sooperset/mcp-atlassian
-   - Runs via Docker by default (`ghcr.io/sooperset/mcp-atlassian:latest`), or install it locally
+   - Runs via Docker by default (MCP Atlassian 0.24.10, pinned by digest), or install it locally
    - Configure with your Jira credentials (see Configuration section)
 
 3. **Node.js 20+** (or Bun)
@@ -264,7 +264,11 @@ backlog-jira configure --non-interactive --project-key PROJ --issue-type Task \
 
 ### 2. Configure MCP Atlassian Server
 
-The plugin doesn't call Jira directly. Each command starts a local [mcp-atlassian](https://github.com/sooperset/mcp-atlassian) server (by default via Docker, using the `ghcr.io/sooperset/mcp-atlassian:latest` image) and passes it your Jira credentials from environment variables.
+The plugin doesn't call Jira directly. Each command starts a local [mcp-atlassian](https://github.com/sooperset/mcp-atlassian) server (by default via Docker) and passes it your Jira credentials from environment variables. The Docker image is the release the plugin is tested with, pinned by digest so every machine runs the same version whatever its Docker cache holds:
+
+```
+ghcr.io/sooperset/mcp-atlassian:0.24.10@sha256:e8e3f1be949fca69f41727fda254fe6ec62ff0793987b0a31af93be00a255e23
+```
 
 **Environment Variables** (exported in the shell that runs `backlog-jira`):
 
@@ -294,6 +298,20 @@ The plugin does not read `.env` files, and plain shell assignments without `expo
   }
 }
 ```
+
+**Changing the MCP Atlassian image**: set `mcp.dockerImage` in `.backlog-jira/config.json` to run another image, e.g. a newer release you want to try:
+
+```json
+{
+  "mcp": {
+    "dockerImage": "ghcr.io/sooperset/mcp-atlassian:0.24.11"
+  }
+}
+```
+
+`backlog-jira doctor` shows the image in use and warns when it is not the tested default (and when it is not pinned by digest, since a tag such as `:latest` runs whatever version the machine's Docker cache holds). Remove the setting to go back to the default. The plugin relies on MCP Atlassian 0.24.10 behaviour: an unresolvable assignee makes `jira_create_issue` fail (the plugin then creates the issue unassigned and warns), `jira_update_issue` refuses the keys `self`, `fields`, `return_fields` and `issue_key` (field mappings to them are rejected), and `parent: null` clears a parent on Jira Cloud only (on Server/DC epics are cleared through the Epic Link field).
+
+**Corporate CA certificates**: from MCP Atlassian 0.24.0 the server honours `REQUESTS_CA_BUNDLE` and `CURL_CA_BUNDLE`. With Docker, the variable and the bundle must both reach the container: pass the variable in `mcp.envVars` and mount the file with `mcp.serverArgs`, e.g. `"serverArgs": ["-v", "/etc/ssl/certs/company-ca.pem:/certs/ca.pem:ro"]` and `"envVars": { "REQUESTS_CA_BUNDLE": "/certs/ca.pem" }`.
 
 **Getting Jira API Token**:
 1. Go to https://id.atlassian.com/manage-profile/security/api-tokens

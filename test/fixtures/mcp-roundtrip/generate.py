@@ -1,0 +1,117 @@
+"""Record how MCP Atlassian converts task descriptions, before and after 0.24.10.
+
+The plugin writes task descriptions to Jira as Markdown, which MCP Atlassian
+converts to wiki markup (Server/DC) or ADF (Cloud), and reads them back
+converted to text. This records, for each description in descriptions.json:
+
+- what the old image (0.23.1, the :latest many Docker caches still hold)
+  wrote to Jira and read back from it;
+- what 0.24.10 reads back from that same stored content;
+- what 0.24.10 reads back after writing that read-back text again (a push);
+- what 0.24.10 reads back after writing the description itself (a push of
+  the task after the upgrade), and after writing that read-back text again.
+
+Run from the repository root (no Jira needed):
+
+  docker run --rm -v "$PWD/test/fixtures/mcp-roundtrip:/w" --entrypoint python \
+    ghcr.io/sooperset/mcp-atlassian@sha256:5b7c9b64d4eb3210cab74be8bf3e6aeea9ed14f3042dc59ba5c5287bd4dbe466 \
+    -I /w/generate.py write 0.23.1
+  docker run --rm -v "$PWD/test/fixtures/mcp-roundtrip:/w" --entrypoint python \
+    ghcr.io/sooperset/mcp-atlassian:0.24.10 -I /w/generate.py read 0.24.10
+
+The first writes /w/old-writes.json (not committed), the second
+/w/roundtrip-0.24.10.json, which src/utils/mcp-roundtrip.test.ts checks.
+Delete old-writes.json afterwards.
+"""
+
+import importlib.metadata
+import json
+import sys
+
+from mcp_atlassian.models.jira import adf
+from mcp_atlassian.preprocessing.jira import JiraPreprocessor
+
+BASE_URL = "https://example.atlassian.net"
+DIR = "/w"
+preprocessor = JiraPreprocessor(base_url=BASE_URL)
+
+
+def to_adf(markdown):
+    try:
+        return adf.markdown_to_adf(markdown, jira_base_url=BASE_URL)
+    except TypeError:
+        return adf.markdown_to_adf(markdown)
+
+
+def write_server(markdown):
+    return preprocessor.markdown_to_jira(markdown)
+
+
+def read_server(wiki):
+    return preprocessor.clean_jira_text(wiki)
+
+
+def read_cloud(document):
+    return adf.adf_to_text(document)
+
+
+def version():
+    """The given release (old images report 0.0.0), checked when possible"""
+    given = sys.argv[2]
+    try:
+        installed = importlib.metadata.version("mcp-atlassian")
+    except importlib.metadata.PackageNotFoundError:
+        installed = "0.0.0"
+    if installed not in ("0.0.0", given):
+        sys.exit(f"image runs mcp-atlassian {installed}, not {given}")
+    return given
+
+
+def main(mode):
+    with open(f"{DIR}/descriptions.json") as f:
+        descriptions = json.load(f)
+    if mode == "write":
+        writes = {}
+        for name, markdown in descriptions.items():
+            wiki = write_server(markdown)
+            document = to_adf(markdown)
+            writes[name] = {
+                "server": {"stored": wiki, "read": read_server(wiki)},
+                "cloud": {"stored": document, "read": read_cloud(document)},
+            }
+        with open(f"{DIR}/old-writes.json", "w") as f:
+            json.dump({"version": version(), "cases": writes}, f, indent=1)
+        return
+
+    with open(f"{DIR}/old-writes.json") as f:
+        old = json.load(f)
+    cases = {}
+    for name, markdown in descriptions.items():
+        case = {"markdown": markdown}
+        for side, write, read in (
+            ("server", write_server, read_server),
+            ("cloud", to_adf, read_cloud),
+        ):
+            before = old["cases"][name][side]
+            after = read(before["stored"])
+            pushed = read(write(markdown))
+            case[side] = {
+                "readBefore": before["read"],
+                "readAfter": after,
+                "rereadAfterPush": read(write(after)),
+                "readAfterNewPush": pushed,
+                "rereadAfterNewPush": read(write(pushed)),
+            }
+        cases[name] = case
+    with open(f"{DIR}/roundtrip-0.24.10.json", "w") as f:
+        json.dump(
+            {"before": old["version"], "after": version(), "cases": cases},
+            f,
+            indent="\t",
+            ensure_ascii=False,
+        )
+        f.write("\n")
+
+
+if __name__ == "__main__":
+    main(sys.argv[1])

@@ -39,7 +39,7 @@ Mappings live in `.backlog-jira/config.json` under the top-level `fieldMappings`
 | Property | Required | Description |
 |----------|----------|-------------|
 | `backlog` | yes | Backlog target (see below). Each target may be mapped once. |
-| `jira` | yes | Jira custom field ID (`customfield_NNNNN`) or system field name (`fixVersions`, `components`, `duedate`, ...). |
+| `jira` | yes | Jira custom field ID (`customfield_NNNNN`) or system field name (`fixVersions`, `components`, `duedate`, ...). `self`, `fields`, `return_fields` and `issue_key` are rejected: MCP Atlassian (0.24.9+) refuses them in issue updates. |
 | `type` | yes | Type adapter used to convert the Jira value (see below). |
 | `direction` | no | `pull` (default), `push` or `both`. See [Overview](#overview). |
 | `valueMap` | no | Object translating Jira values to Backlog values. Exact matches win, then case-insensitive matches; unmapped values pass through. Pushed values are translated back (Backlog value → Jira key). |

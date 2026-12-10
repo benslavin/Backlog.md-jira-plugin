@@ -565,27 +565,34 @@ async function pushTask(
 				);
 			}
 
-			const { issue, failures } = await createIssueWithMappedFields(
-				jira,
-				projectKey,
-				plan.issueType,
-				task.title,
-				{
-					description: descriptionWithAc,
-					assignee: mappedAssignee || undefined,
-					priority:
-						task.priority && !overridden.has("priority")
-							? mapBacklogPriorityToJira(task.priority)
-							: undefined,
-					labels: overridden.has("labels") ? undefined : task.labels,
-					...(Object.keys(plan.fields).length > 0
-						? { fields: plan.fields }
-						: {}),
-				},
-				mappedUpdates,
-			);
+			const { issue, failures, unresolvedAssignee } =
+				await createIssueWithMappedFields(
+					jira,
+					projectKey,
+					plan.issueType,
+					task.title,
+					{
+						description: descriptionWithAc,
+						assignee: mappedAssignee || undefined,
+						priority:
+							task.priority && !overridden.has("priority")
+								? mapBacklogPriorityToJira(task.priority)
+								: undefined,
+						labels: overridden.has("labels") ? undefined : task.labels,
+						...(Object.keys(plan.fields).length > 0
+							? { fields: plan.fields }
+							: {}),
+					},
+					mappedUpdates,
+				);
 			if (parentFailure) {
 				failures.push({ mapping: PARENT_LINK_MAPPING, error: parentFailure });
+			}
+
+			if (unresolvedAssignee) {
+				logger.warn(
+					`Jira could not resolve the assignee "${unresolvedAssignee}" of ${taskId}, so ${issue.key} was created unassigned. Map the assignee with: backlog-jira map-assignees add`,
+				);
 			}
 
 			// Create mapping
@@ -620,7 +627,19 @@ async function pushTask(
 					backlogHash,
 					normalizeBacklogTask(task),
 				);
-				store.setSnapshot(taskId, "jira", backlogHash, jiraPayload);
+				// Created unassigned when Jira could not resolve the assignee:
+				// recorded so, so the next pull keeps the task's assignee
+				store.setSnapshot(
+					taskId,
+					"jira",
+					unresolvedAssignee
+						? computeHash({
+								...normalizeBacklogTask(task),
+								assignee: undefined,
+							})
+						: backlogHash,
+					jiraPayload,
+				);
 			}
 
 			store.updateSyncState(taskId, {

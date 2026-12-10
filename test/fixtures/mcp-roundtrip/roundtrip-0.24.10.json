@@ -1,0 +1,91 @@
+{
+	"before": "0.23.1",
+	"after": "0.24.10",
+	"cases": {
+		"plain": {
+			"markdown": "A plain paragraph.\n\nA second paragraph with **bold** and `code`.",
+			"server": {
+				"readBefore": "A plain paragraph.\n\nA second paragraph with **bold** and `code`.",
+				"readAfter": "A plain paragraph.\n\nA second paragraph with **bold** and `code`.",
+				"rereadAfterPush": "A plain paragraph.\n\nA second paragraph with **bold** and `code`.",
+				"readAfterNewPush": "A plain paragraph.\n\nA second paragraph with **bold** and `code`.",
+				"rereadAfterNewPush": "A plain paragraph.\n\nA second paragraph with **bold** and `code`."
+			},
+			"cloud": {
+				"readBefore": "A plain paragraph.\nA second paragraph with \nbold\n and \ncode\n.",
+				"readAfter": "A plain paragraph.\nA second paragraph with \nbold\n and \ncode\n.",
+				"rereadAfterPush": "A plain paragraph.\nA second paragraph with \nbold\n and \ncode\n.",
+				"readAfterNewPush": "A plain paragraph.\nA second paragraph with \nbold\n and \ncode\n.",
+				"rereadAfterNewPush": "A plain paragraph.\nA second paragraph with \nbold\n and \ncode\n."
+			}
+		},
+		"nested-list": {
+			"markdown": "Steps:\n\n- Parent item\n  - Child item\n    - Grandchild item\n- Second parent\n\n1. First\n   1. Nested first\n2. Second",
+			"server": {
+				"readBefore": "Steps:\n- Parent item\n      - Child item\n        - Grandchild item\n- Second parent\n1. First\n  1. Nested first\n1. Second",
+				"readAfter": "Steps:\n- Parent item\n  - Child item\n    - Grandchild item\n- Second parent\n1. First\n  1. Nested first\n1. Second",
+				"rereadAfterPush": "Steps:\n- Parent item\n  - Child item\n    - Grandchild item\n- Second parent\n1. First\n  1. Nested first\n1. Second",
+				"readAfterNewPush": "Steps:\n- Parent item\n  - Child item\n    - Grandchild item\n- Second parent\n1. First\n  1. Nested first\n1. Second",
+				"rereadAfterNewPush": "Steps:\n- Parent item\n  - Child item\n    - Grandchild item\n- Second parent\n1. First\n  1. Nested first\n1. Second"
+			},
+			"cloud": {
+				"readBefore": "Steps:\nParent item\n  - Child item\n    - Grandchild item\nSecond parent\nFirst\n   1. Nested first\nSecond",
+				"readAfter": "Steps:\nParent item\n  - Child item\n    - Grandchild item\nSecond parent\nFirst\n   1. Nested first\nSecond",
+				"rereadAfterPush": "Steps:\nParent item\n  - Child item\n    - Grandchild item\nSecond parent\nFirst\n   1. Nested first\nSecond",
+				"readAfterNewPush": "Steps:\nParent item\nChild item\nGrandchild item\nSecond parent\nFirst\nNested first\nSecond",
+				"rereadAfterNewPush": "Steps:\nParent item\nChild item\nGrandchild item\nSecond parent\nFirst\nNested first\nSecond"
+			}
+		},
+		"loose-bullet-list": {
+			"markdown": "Notes:\n\n- First point\n\n- Second point\n\n- Third point",
+			"server": {
+				"readBefore": "Notes:\n- First point\n- Second point\n- Third point",
+				"readAfter": "Notes:\n- First point\n- Second point\n- Third point",
+				"rereadAfterPush": "Notes:\n- First point\n- Second point\n- Third point",
+				"readAfterNewPush": "Notes:\n- First point\n- Second point\n- Third point",
+				"rereadAfterNewPush": "Notes:\n- First point\n- Second point\n- Third point"
+			},
+			"cloud": {
+				"readBefore": "Notes:\nFirst point\nSecond point\nThird point",
+				"readAfter": "Notes:\nFirst point\nSecond point\nThird point",
+				"rereadAfterPush": "Notes:\nFirst point\nSecond point\nThird point",
+				"readAfterNewPush": "Notes:\nFirst point\nSecond point\nThird point",
+				"rereadAfterNewPush": "Notes:\nFirst point\nSecond point\nThird point"
+			}
+		},
+		"key-after-link": {
+			"markdown": "See [the design doc](https://example.com/design) [PROJ-12] for context.\n\nBlocked by [PROJ-7].",
+			"server": {
+				"readBefore": "See the design doc](https://example.com/design) [PROJ-12 for context.\n\nBlocked by PROJ-7.",
+				"readAfter": "See [the design doc](https://example.com/design) PROJ-12 for context.\n\nBlocked by PROJ-7.",
+				"rereadAfterPush": "See [the design doc](https://example.com/design) PROJ-12 for context.\n\nBlocked by PROJ-7.",
+				"readAfterNewPush": "See [the design doc](https://example.com/design) PROJ-12 for context.\n\nBlocked by PROJ-7.",
+				"rereadAfterNewPush": "See [the design doc](https://example.com/design) PROJ-12 for context.\n\nBlocked by PROJ-7."
+			},
+			"cloud": {
+				"readBefore": "See \nthe design doc\n [\nPROJ-12\n] for context.\nBlocked by [\nPROJ-7\n].",
+				"readAfter": "See \nthe design doc\n [\nPROJ-12\n] for context.\nBlocked by [\nPROJ-7\n].",
+				"rereadAfterPush": "See \nthe design doc\n [\nPROJ-12\n] for context.\nBlocked by [\nPROJ-7\n].",
+				"readAfterNewPush": "See \nthe design doc\n [\nPROJ-12\n] for context.\nBlocked by [\nPROJ-7\n].",
+				"rereadAfterNewPush": "See \nthe design doc\n [\nPROJ-12\n] for context.\nBlocked by [\nPROJ-7\n]."
+			}
+		},
+		"link-titles": {
+			"markdown": "Links: [Docs [v2]](https://example.com/docs) and [plain](https://example.com/a_b) and <https://example.com/auto>.",
+			"server": {
+				"readBefore": "Links: Docs [v2](https://example.com/docs) and plain](https://example.com/a_b) and [https://example.com/auto.",
+				"readAfter": "Links: Docs [v2](https://example.com/docs) and [plain](https://example.com/a_b) and https://example.com/auto.",
+				"rereadAfterPush": "Links: Docs [v2](https://example.com/docs) and [plain](https://example.com/a_b) and https://example.com/auto.",
+				"readAfterNewPush": "Links: Docs [v2](https://example.com/docs) and [plain](https://example.com/a_b) and https://example.com/auto.",
+				"rereadAfterNewPush": "Links: Docs [v2](https://example.com/docs) and [plain](https://example.com/a_b) and https://example.com/auto."
+			},
+			"cloud": {
+				"readBefore": "Links: [Docs [v2]](https://example.com/docs) and \nplain\n and <https://example.com/auto>.",
+				"readAfter": "Links: [Docs [v2]](https://example.com/docs) and \nplain\n and <https://example.com/auto>.",
+				"rereadAfterPush": "Links: [Docs [v2]](https://example.com/docs) and \nplain\n and <https://example.com/auto>.",
+				"readAfterNewPush": "Links: [Docs [v2]](https://example.com/docs) and \nplain\n and <https://example.com/auto>.",
+				"rereadAfterNewPush": "Links: [Docs [v2]](https://example.com/docs) and \nplain\n and <https://example.com/auto>."
+			}
+		}
+	}
+}

@@ -25,6 +25,7 @@ import {
 	parseSprint,
 	parseSprintFieldValue,
 } from "./jira-sprints.ts";
+import { DEFAULT_MCP_ATLASSIAN_IMAGE } from "./mcp-image.ts";
 
 export interface JiraIssue {
 	key: string;
@@ -59,6 +60,17 @@ export interface JiraSearchResult {
 
 /** Most issues searchAllIssues returns unless told otherwise */
 export const DEFAULT_SEARCH_ALL_LIMIT = 1000;
+
+/**
+ * Whether an update failed because MCP Atlassian (0.24+) refuses to clear a
+ * parent through the parent field on Jira Server/Data Center
+ */
+export function isParentClearRefusal(error: unknown): boolean {
+	const message = error instanceof Error ? error.message : String(error);
+	return /clearing an issue's parent[\s\S]*supported only on Jira Cloud/i.test(
+		message,
+	);
+}
 
 /** Epic Link field id per Jira site, discovered once per process */
 const epicLinkFieldIds = new Map<string, Promise<string | null>>();
@@ -105,7 +117,7 @@ export class JiraClient {
 
 	constructor(options: JiraClientOptions = {}) {
 		this.dockerImage =
-			options.dockerImage || "ghcr.io/sooperset/mcp-atlassian:latest";
+			options.dockerImage?.trim() || DEFAULT_MCP_ATLASSIAN_IMAGE;
 		this.useExternalServer = options.useExternalServer || false;
 		this.serverCommand = options.serverCommand || "mcp-atlassian";
 		this.serverArgs = options.serverArgs || [];
@@ -843,7 +855,21 @@ export class JiraClient {
 		via: ParentLinkVia,
 	): Promise<void> {
 		if (via === "parent") {
-			await this.updateIssue(issueKey, { fields: { parent: parentKey } });
+			try {
+				await this.updateIssue(issueKey, { fields: { parent: parentKey } });
+			} catch (error) {
+				if (parentKey !== null || !isParentClearRefusal(error)) throw error;
+				// MCP Atlassian 0.24+ refuses parent: null on Server/DC, where
+				// epics are linked by the Epic Link field
+				const fieldId = await this.getEpicLinkFieldId().catch(() => null);
+				throw new Error(
+					`Jira Server/Data Center cannot clear ${issueKey}'s parent through the parent field; its epic is cleared through the Epic Link field. ${
+						fieldId
+							? `Clear the Epic Link (${fieldId}) of ${issueKey} in Jira, then pull.`
+							: 'Set jira.epicLinkField in .backlog-jira/config.json to the Epic Link field id (find it with: backlog-jira map-fields discover --search "epic link"), then push again, or clear the Epic Link in Jira and pull.'
+					}`,
+				);
+			}
 			return;
 		}
 		const fieldId = await this.getEpicLinkFieldId();

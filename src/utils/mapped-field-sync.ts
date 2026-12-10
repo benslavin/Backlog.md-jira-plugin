@@ -183,16 +183,48 @@ export async function createIssueWithMappedFields(
 		fields?: Record<string, unknown>;
 	},
 	mapped: MappedJiraFieldUpdates,
-): Promise<{ issue: JiraIssue; failures: MappedFieldFailure[] }> {
+): Promise<{
+	issue: JiraIssue;
+	failures: MappedFieldFailure[];
+	/** Assignee Jira could not resolve: the issue was created unassigned */
+	unresolvedAssignee?: string;
+}> {
+	let unresolvedAssignee: string | undefined;
+	// MCP Atlassian 0.24.10+ refuses to create an issue whose assignee it
+	// cannot resolve (earlier versions created it unassigned): create it
+	// unassigned, as before, and report the assignee
+	const create = async (createOptions: typeof options): Promise<JiraIssue> => {
+		const assignee = unresolvedAssignee ? undefined : createOptions.assignee;
+		try {
+			return await jira.createIssue(projectKey, issueType, summary, {
+				...createOptions,
+				assignee,
+			});
+		} catch (error) {
+			if (!assignee || !isUnresolvedAssigneeError(error)) throw error;
+			unresolvedAssignee = assignee;
+			logger.warn(
+				{ error: errorMessage(error), assignee },
+				"Jira could not resolve the assignee; creating the issue unassigned",
+			);
+			return jira.createIssue(projectKey, issueType, summary, {
+				...createOptions,
+				assignee: undefined,
+			});
+		}
+	};
+	const withAssignee = <T extends object>(result: T) =>
+		unresolvedAssignee ? { ...result, unresolvedAssignee } : result;
+
 	const mappedIds = Object.keys(mapped.fields);
 	try {
-		const issue = await jira.createIssue(projectKey, issueType, summary, {
+		const issue = await create({
 			...options,
 			...(mappedIds.length > 0
 				? { fields: { ...options.fields, ...mapped.fields } }
 				: {}),
 		});
-		return { issue, failures: [...mapped.errors] };
+		return withAssignee({ issue, failures: [...mapped.errors] });
 	} catch (error) {
 		const message = errorMessage(error);
 		if (!mappedIds.some((id) => message.includes(id))) {
@@ -204,14 +236,22 @@ export async function createIssueWithMappedFields(
 		);
 	}
 
-	const issue = await jira.createIssue(projectKey, issueType, summary, options);
+	const issue = await create(options);
 	const failures = await updateIssueWithMappedFields(
 		jira,
 		issue.key,
 		{},
 		mapped,
 	);
-	return { issue, failures };
+	return withAssignee({ issue, failures });
+}
+
+/**
+ * Whether an issue create failed because Jira could not resolve the assignee
+ * (MCP Atlassian 0.24.10+: "Could not resolve assignee: ...")
+ */
+export function isUnresolvedAssigneeError(error: unknown): boolean {
+	return /could not resolve assignee/i.test(errorMessage(error));
 }
 
 /**

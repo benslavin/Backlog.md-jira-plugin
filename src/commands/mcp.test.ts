@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, mock, test } from "bun:test";
 import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { cleanupDir, uniqueTestDir } from "../../test/helpers/fs.ts";
+import { DEFAULT_MCP_ATLASSIAN_IMAGE } from "../integrations/mcp-image.ts";
 
 // Test configuration directory - will be set per test
 let TEST_CONFIG_DIR: string;
@@ -347,7 +348,7 @@ describe("MCP Command Unit Tests", () => {
 		});
 
 		test("should build Docker spawn arguments", () => {
-			const dockerImage = "ghcr.io/sooperset/mcp-atlassian:latest";
+			const dockerImage = DEFAULT_MCP_ATLASSIAN_IMAGE;
 			const envVars = {
 				JIRA_URL: "https://test.com",
 				JIRA_PERSONAL_TOKEN: "token",
