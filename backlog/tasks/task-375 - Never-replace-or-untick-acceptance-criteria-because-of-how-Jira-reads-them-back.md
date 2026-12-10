@@ -7,7 +7,7 @@ status: In Progress
 assignee:
   - '@claude'
 created_date: '2026-12-10 16:56'
-updated_date: '2026-12-10 17:19'
+updated_date: '2026-12-10 17:22'
 labels:
   - sync
   - bug
@@ -32,7 +32,7 @@ With 0.4.1 on Jira Cloud, 12 of about 190 linked tasks are still pulled under pr
 - [x] #7 Escaped emphasis compares as formatting: \*\*text\*\* and \_\_text\_\_ reach the same description key
 - [x] #8 sync --dry-run -v lists, per task, the fields that made it pull, push or conflict
 - [ ] #9 Checked on a project whose Jira descriptions hold -text- criteria: sync --all --dry-run pulls only tasks Jira really changed under both strategies, and after a real prefer-jira sync every criterion keeps its tick and text
-- [ ] #10 CHANGELOG entry explains how to rewrite criteria an earlier version left as -text- in Jira; bun test, check, check:types and check:dist pass
+- [x] #10 CHANGELOG entry explains how to rewrite criteria an earlier version left as -text- in Jira; bun test, check, check:types and check:dist pass
 <!-- AC:END -->
 
 ## Implementation Plan
