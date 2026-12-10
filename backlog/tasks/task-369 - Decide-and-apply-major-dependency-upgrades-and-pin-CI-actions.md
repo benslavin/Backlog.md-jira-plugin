@@ -1,11 +1,11 @@
 ---
 id: TASK-369
 title: Decide and apply major dependency upgrades and pin CI actions
-status: In Progress
+status: Done
 assignee:
   - '@claude'
 created_date: '2026-12-10 14:01'
-updated_date: '2026-12-10 14:29'
+updated_date: '2026-12-10 14:34'
 labels:
   - dependencies
 dependencies:
@@ -23,10 +23,10 @@ Several dependencies are one or more majors behind: pino 8 (latest 10), pino-pre
 <!-- AC:BEGIN -->
 - [x] #1 Each listed package is upgraded, or kept with the reason recorded in the notes (e.g. the Node type definitions stay on 20.x while engines is node >=20)
 - [x] #2 Upgraded runtime packages (pino, pino-pretty, commander, chalk) keep CLI output, option parsing and logging unchanged, shown by the existing tests and a run of --help, status and sync --dry-run
-- [ ] #3 A biome 2 migration, if made, lands its config migration and reformatting in a commit separate from other changes
+- [x] #3 A biome 2 migration, if made, lands its config migration and reformatting in a commit separate from other changes
 - [x] #4 The release workflow pins actions/checkout to a commit SHA
 - [x] #5 A proposal for an audit and test CI job and for Dependabot or Renovate (npm, GitHub Actions, the MCP Atlassian image digest) is written in the notes; nothing is added without approval
-- [ ] #6 bun test, check, check:types and check:dist pass
+- [x] #6 bun test, check, check:types and check:dist pass
 <!-- AC:END -->
 
 ## Implementation Plan
@@ -97,4 +97,13 @@ actions/checkout: v4 tag -> v4.4.0, lightweight tag on commit 11d5960a326750d583
 ## Phase 2a
 
 Fixed the 5 noUnsafeOptionalChaining cases in src/commands/configure.test.ts by falling back to an empty list (`(q?.choices ?? []) as Array<...>`) instead of disabling the rule. A missing question still fails the test (the expected choices do not match an empty list) instead of throwing a TypeError. Clean under biome 1.9.4 and under biome 2.6.10 lint (error level).
+
+## Phase 2b: biome 1.9.4 -> 2.6.10
+
+- `biome migrate --write`: files.ignore -> files.includes negations, organizeImports -> assist.actions.source.organizeImports, `recommended: true` -> `preset: "recommended"`, schema 2.6.10.
+- Markdown excluded from biome entirely: `!backlog` and `!**/*.md` in files.includes. No .md file changed.
+- Reformat applied with `biome check --write --linter-enabled=false` (formatter + import organizing only), so no lint fixes were applied, safe or unsafe. 55 src files changed (+129/-129), all import/specifier reordering plus one comment block in view.ts that moves with its import. package.json: biome 2 expands its `contributors` and `files` arrays.
+- The 145 lint warnings (113 noUnusedFunctionParameters, 14 noUnusedVariables, 14 noUnusedImports, a few others) and 3 infos were left as they are. They do not fail `biome check`.
+- dist: rebuilt and still deterministic. It changes only because import order changes module order in the bundle (4 modules move; added and removed lines are otherwise the same), plus the embedded package.json (biome version, array layout). The help dump (34 outputs) and offline status/sync/push/pull --dry-run with JSON and pretty logging are identical to phase 1 once stack-trace line numbers are normalised.
+- bun install --frozen-lockfile and npm ci succeed, npm audit reports 0, bun test passes (876 tests), and check and check:types pass.
 <!-- SECTION:NOTES:END -->
