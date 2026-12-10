@@ -4,6 +4,8 @@ This project is a fork of [eciuca/Backlog.md-jira-plugin](https://github.com/eci
 
 ## [Unreleased]
 
+## [0.4.1] - 2026-12-10
+
 ### Fixed
 
 - Upgrading no longer pulls issues nobody edited. After 0.4.0's move from MCP Atlassian 0.23.1 to 0.24.10, Jira descriptions read back in a different formatting than the snapshots written by the old reader, so on Jira Cloud about a third of linked tasks counted as changed in Jira, under `prefer-backlog` too, and each pull wrote 0.24.10's lossy reading over the task file: table rows squashed (`| a | b |` to `|a|b|`), inline code read back as `{{GET /items/{id}}}`, malformed bold (`**Label*`) gaining asterisks with every round trip. Tasks also edited locally became conflicts. 0.4.0's upgrade note, that a task is rebaselined "or pulls the new reading once", was wrong: on Jira Cloud that one pull degrades every affected file. Now:
@@ -120,7 +122,8 @@ First fork release. Forked from upstream `main` at `6c77390` (2025-10-28), which
 
 Last upstream release, published to npm as `backlog-jira`. See the upstream repository for earlier history.
 
-[Unreleased]: https://github.com/benslavin/Backlog.md-jira-plugin/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/benslavin/Backlog.md-jira-plugin/compare/v0.4.1...HEAD
+[0.4.1]: https://github.com/benslavin/Backlog.md-jira-plugin/compare/v0.4.0...v0.4.1
 [0.4.0]: https://github.com/benslavin/Backlog.md-jira-plugin/compare/v0.3.5...v0.4.0
 [0.3.5]: https://github.com/benslavin/Backlog.md-jira-plugin/compare/v0.3.4...v0.3.5
 [0.3.4]: https://github.com/benslavin/Backlog.md-jira-plugin/compare/v0.3.3...v0.3.4

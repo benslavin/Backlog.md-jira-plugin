@@ -32101,7 +32101,7 @@ var {
 // package.json
 var package_default = {
   name: "@benslavin/backlog-jira",
-  version: "0.4.0",
+  version: "0.4.1",
   description: "Bidirectional sync plugin between Backlog.md and Jira via MCP",
   type: "module",
   author: "Emanuel Ciuca <emanuel.ciuca@gmail.com>",
