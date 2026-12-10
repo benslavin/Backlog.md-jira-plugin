@@ -8,6 +8,8 @@ This project is a fork of [eciuca/Backlog.md-jira-plugin](https://github.com/eci
 
 - Every command runs MCP Atlassian 0.24.10, pinned by digest (`ghcr.io/sooperset/mcp-atlassian:0.24.10@sha256:e8e3f1be…`), instead of `ghcr.io/sooperset/mcp-atlassian:latest`, whose version depended on each machine's Docker cache (0.23.1 on a stale cache, 0.24.10 on a fresh pull). `mcp.dockerImage` in `.backlog-jira/config.json` runs another image, and `backlog-jira doctor` reports the image in use and warns when it is not the tested default. MCP Atlassian 0.24.0 and later honour `REQUESTS_CA_BUNDLE` and `CURL_CA_BUNDLE` (see the README for passing a CA bundle into the container).
 - After upgrading, Jira Server/Data Center descriptions with nested lists, an issue key in brackets after a link (`[PROJ-12]` is now read as `PROJ-12`) or link titles read back differently, as 0.24.10 converts them more faithfully: the next `sync` or `pull` rebaselines such a task when the contents match, or pulls the new reading once. It is not pushed back.
+- Dependencies: pino 8 → 10 and pino-pretty 10 → 13.0 (both installed with the plugin, not bundled; pino 10 needs Node 20 or later, the plugin's minimum), and commander 12 → 14 (bundled). Output, option parsing and logging are unchanged, except that help text now wraps at 80 columns instead of 79 when not run in a terminal. Commander 13 and later reject extra command arguments (`backlog-jira status foo`); the plugin keeps ignoring them, as before. chalk stays on 5 and commander on 14: chalk 6 and commander 15 need Node 22. pino-pretty stays on 13.0: 13.1 and later install strip-json-comments 5.1, which declares Node 22, so `npm install` would warn on Node 20.
+- Development: TypeScript 5.9 → 7.0 (the native compiler; `check:types` checks the same files and reports the same errors) and bun-types 1.4.5. The Node type definitions stay on 20.x to match the minimum supported Node. The release workflow pins `actions/checkout` to the v4.4.0 commit SHA.
 
 ### Fixed
 
@@ -17,7 +19,7 @@ This project is a fork of [eciuca/Backlog.md-jira-plugin](https://github.com/eci
 
 ### Security
 
-- The MCP TypeScript SDK is upgraded from 1.30.1 to 1.32.2 and the dependency tree refreshed, so `npm audit` reports no vulnerabilities (it reported 10: 2 critical, 5 high, 3 moderate). The bundle is rebuilt with cross-spawn 7.1.2 (Windows command and argument injection when spawning `docker`, fixed after 7.1.0) and zod 4.6.7 (memory exhaustion validating oversized collections, fixed in 4.6.6). Installed but not bundled: ajv 8.20.0, body-parser 2.4.0, path-to-regexp 8.4.2, proxy-addr 2.0.8, qs 6.17.2, zod-to-json-schema 3.25.2, and fast-copy 3.1.0 under pino-pretty 10.3.1.
+- The MCP TypeScript SDK is upgraded from 1.30.1 to 1.32.2 and the dependency tree refreshed, so `npm audit` reports no vulnerabilities (it reported 10: 2 critical, 5 high, 3 moderate). The bundle is rebuilt with cross-spawn 7.1.2 (Windows command and argument injection when spawning `docker`, fixed after 7.1.0) and zod 4.6.7 (memory exhaustion validating oversized collections, fixed in 4.6.6). Installed but not bundled: ajv 8.20.0, body-parser 2.4.0, path-to-regexp 8.4.2, proxy-addr 2.0.8, qs 6.17.2, zod-to-json-schema 3.25.2, and fast-copy 3.1.0 under pino-pretty.
 
 ## [0.3.5] - 2026-10-19
 

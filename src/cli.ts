@@ -28,7 +28,11 @@ const program = new Command();
 program
 	.name("backlog-jira")
 	.description("Bidirectional sync plugin between Backlog.md and Jira")
-	.version(packageJson.version);
+	.version(packageJson.version)
+	// Commander 13+ rejects extra command-arguments by default; keep the
+	// Commander 12 behaviour of ignoring them. Subcommands created with
+	// .command() inherit this setting, so it must stay before them.
+	.allowExcessArguments();
 
 program
 	.command("init")
