@@ -15,6 +15,10 @@ This project is a fork of [eciuca/Backlog.md-jira-plugin](https://github.com/eci
 - Field mappings to `self`, `fields`, `return_fields` or `issue_key` are rejected by `map-fields add` and `doctor`: MCP Atlassian 0.24.9 refuses these keys in issue updates, so such a mapping could never be pushed.
 - Clearing a task's parent on Jira Server/Data Center through the parent field, which MCP Atlassian 0.24.0 refuses there, reports that the epic is cleared through the Epic Link field and how (the Epic Link field id, or `jira.epicLinkField`) instead of the raw tool error.
 
+### Security
+
+- The MCP TypeScript SDK is upgraded from 1.30.1 to 1.32.2 and the dependency tree refreshed, so `npm audit` reports no vulnerabilities (it reported 10: 2 critical, 5 high, 3 moderate). The bundle is rebuilt with cross-spawn 7.1.2 (Windows command and argument injection when spawning `docker`, fixed after 7.1.0) and zod 4.6.7 (memory exhaustion validating oversized collections, fixed in 4.6.6). Installed but not bundled: ajv 8.20.0, body-parser 2.4.0, path-to-regexp 8.4.2, proxy-addr 2.0.8, qs 6.17.2, zod-to-json-schema 3.25.2, and fast-copy 3.1.0 under pino-pretty 10.3.1.
+
 ## [0.3.5] - 2026-10-19
 
 ### Fixed
