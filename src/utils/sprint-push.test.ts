@@ -1,20 +1,20 @@
 import { afterEach, beforeEach, describe, expect, it, mock } from "bun:test";
 import { spawnSync } from "node:child_process";
 import { cleanupDir, uniqueTestDir } from "../../test/helpers/fs.ts";
-import type { JiraSprint } from "../integrations/jira-sprints.ts";
 import type { JiraIssue } from "../integrations/jira.ts";
+import type { JiraSprint } from "../integrations/jira-sprints.ts";
 import { MilestoneAdapter } from "../integrations/milestones.ts";
 import { SprintRegistry } from "../state/sprint-registry.ts";
 import type { SprintMapping } from "./field-mapping.ts";
 import {
-	MappedFieldPushError,
 	formatMappedFieldFailures,
+	MappedFieldPushError,
 } from "./mapped-field-sync.ts";
 import {
-	type SprintPushContext,
 	createSprintPushContext,
 	isSubtaskIssue,
 	pushTaskSprint,
+	type SprintPushContext,
 	sprintNeedsPush,
 } from "./sprint-push.ts";
 import { readTaskLink, writeTaskLink } from "./task-links.ts";

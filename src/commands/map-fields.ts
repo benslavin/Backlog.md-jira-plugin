@@ -2,17 +2,17 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import chalk from "chalk";
 import type { Command } from "commander";
-import { SPRINT_FIELD_SCHEMA } from "../integrations/jira-sprints.ts";
 import { JiraClient } from "../integrations/jira.ts";
+import { SPRINT_FIELD_SCHEMA } from "../integrations/jira-sprints.ts";
 import {
 	FIELD_MAPPING_DIRECTIONS,
 	FIELD_MAPPING_TYPES,
 	type FieldMapping,
 	FieldMappingConfigError,
-	SPRINT_MAPPING_TYPE,
-	type SprintMapping,
 	isBuiltInPriorityMapping,
 	isMcpReturnedField,
+	SPRINT_MAPPING_TYPE,
+	type SprintMapping,
 	suggestTypeForSchema,
 	validateFieldMappings,
 } from "../utils/field-mapping.ts";

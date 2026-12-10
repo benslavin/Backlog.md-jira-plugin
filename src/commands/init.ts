@@ -3,8 +3,8 @@ import { join } from "node:path";
 import chalk from "chalk";
 import prompts from "prompts";
 import {
-	type InstructionMode,
 	addAgentInstructions,
+	type InstructionMode,
 } from "../utils/agent-instructions.ts";
 import {
 	bootstrapConfigDir,

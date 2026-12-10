@@ -2,19 +2,19 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import chalk from "chalk";
 import prompts from "prompts";
-import { SPRINT_FIELD_SCHEMA } from "../integrations/jira-sprints.ts";
 import {
 	DEFAULT_SEARCH_ALL_LIMIT,
 	JiraClient,
 	type JiraIssue,
 } from "../integrations/jira.ts";
+import { SPRINT_FIELD_SCHEMA } from "../integrations/jira-sprints.ts";
 import {
+	bootstrapConfigDir,
 	CONFLICT_STRATEGIES,
 	type ConflictStrategy,
-	type RawConfig,
-	bootstrapConfigDir,
 	getConfigDir,
 	getSection,
+	type RawConfig,
 	readConfigFile,
 	setSectionValues,
 	writeConfigFile,
@@ -25,10 +25,10 @@ import {
 	FIELD_MAPPING_DIRECTIONS,
 	FIELD_MAPPING_TYPES,
 	type FieldMappingDirection,
-	PRIORITY_SYSTEM_FIELD,
-	type SprintPullScope,
 	isBuiltInPriorityMapping,
 	isMcpReturnedField,
+	PRIORITY_SYSTEM_FIELD,
+	type SprintPullScope,
 	suggestTypeForSchema,
 	validateBacklogTarget,
 	validateFieldMappings,
@@ -41,19 +41,19 @@ import {
 	setLogLevel,
 } from "../utils/logger.ts";
 import {
-	DEFAULT_SYNCED_FIELDS,
-	type FieldSuggestion,
-	type IssueTypeStatuses,
 	applyRequiredToolsets,
 	applySprintSettings,
 	buildStatusMappingConfig,
 	buildStatusOptions,
 	checkStatusNames,
 	credentialHelpLines,
+	DEFAULT_SYNCED_FIELDS,
 	describeStatusOption,
 	detectCredentials,
 	discoverProjectStatuses,
+	type FieldSuggestion,
 	findSprintEntry,
+	type IssueTypeStatuses,
 	mergeEnvFile,
 	readBacklogStatuses,
 	suggestBacklogStatus,

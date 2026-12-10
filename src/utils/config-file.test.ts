@@ -3,9 +3,9 @@ import { existsSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { cleanupDir, uniqueTestDir, writeJson } from "../../test/helpers/fs.ts";
 import {
-	type RawConfig,
 	bootstrapConfigDir,
 	getConfigPath,
+	type RawConfig,
 	readConfigFile,
 	setSectionValues,
 } from "./config-file.ts";

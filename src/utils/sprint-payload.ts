@@ -1,11 +1,11 @@
-import { parseSprintFieldValue } from "../integrations/jira-sprints.ts";
 import type { JiraIssue } from "../integrations/jira.ts";
+import { parseSprintFieldValue } from "../integrations/jira-sprints.ts";
 import { MilestoneAdapter } from "../integrations/milestones.ts";
 import { SprintRegistry } from "../state/sprint-registry.ts";
 import {
-	type SprintMapping,
 	getJiraFieldValue,
 	loadSprintMapping,
+	type SprintMapping,
 } from "./field-mapping.ts";
 import { logger } from "./logger.ts";
 import { selectDisplayedSprint } from "./sprint-pull.ts";

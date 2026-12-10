@@ -4,9 +4,9 @@ import { join } from "node:path";
 import { cleanupDir, uniqueTestDir } from "../../test/helpers/fs.ts";
 import type { JiraSprint } from "../integrations/jira-sprints.ts";
 import {
+	getSprintRegistryPath,
 	SprintRegistry,
 	SprintRegistryError,
-	getSprintRegistryPath,
 } from "./sprint-registry.ts";
 
 const sprint12: JiraSprint = {

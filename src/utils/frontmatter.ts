@@ -2,9 +2,9 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { logger } from "./logger.ts";
 import {
 	LINK_FRONTMATTER_KEYS,
-	type TaskLink,
 	linkToFrontmatter,
 	readTaskLink,
+	type TaskLink,
 	taskIdFromFilePath,
 	writeTaskLink,
 } from "./task-links.ts";

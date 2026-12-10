@@ -1,11 +1,15 @@
 import type { Command } from "commander";
+// Import core formatter from backlog.md
+// In the real implementation, this would need to be properly imported from core
+// For now, we'll use a placeholder that would be replaced with the actual import
+import type { BacklogTask as Task } from "../integrations/backlog.ts";
 import { BacklogClient } from "../integrations/backlog.ts";
 import { JiraClient, type JiraIssue } from "../integrations/jira.ts";
 import { FrontmatterStore } from "../state/store.ts";
 import {
+	formatTaskWithJira,
 	type JiraMetadata,
 	type TaskWithJira,
-	formatTaskWithJira,
 } from "../ui/display-adapter.ts";
 import {
 	type FieldMapping,
@@ -22,10 +26,6 @@ import { formatSprintHistory } from "../utils/sprint-report.ts";
 import { readTaskLink } from "../utils/task-links.ts";
 import { linkedJiraKey, readTaskParents } from "../utils/task-parents.ts";
 
-// Import core formatter from backlog.md
-// In the real implementation, this would need to be properly imported from core
-// For now, we'll use a placeholder that would be replaced with the actual import
-import type { BacklogTask as Task } from "../integrations/backlog.ts";
 type CoreFormatter = (task: Task, content: string, filePath?: string) => string;
 
 /**

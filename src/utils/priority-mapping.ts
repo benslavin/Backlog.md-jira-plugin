@@ -1,7 +1,7 @@
 import {
+	applyValueMap,
 	BACKLOG_PRIORITIES,
 	type FieldMapping,
-	applyValueMap,
 	loadPriorityMapping,
 	reverseValueMap,
 } from "./field-mapping.ts";

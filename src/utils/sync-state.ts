@@ -2,16 +2,16 @@ import type { Snapshot } from "../state/store.ts";
 import {
 	type FieldMapping,
 	type FieldMappingDirection,
-	type SprintMapping,
 	loadFieldMappings,
 	loadSprintMapping,
+	type SprintMapping,
 } from "./field-mapping.ts";
 import { logger } from "./logger.ts";
 import {
-	type NormalizedPayload,
 	comparePayloads,
 	compareSides,
 	computeHash,
+	type NormalizedPayload,
 } from "./normalizer.ts";
 import { SPRINT_PAYLOAD_KEY } from "./sprint-payload.ts";
 

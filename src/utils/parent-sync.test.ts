@@ -2,18 +2,18 @@ import { afterEach, beforeEach, describe, expect, it, mock } from "bun:test";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { cleanupDir, uniqueTestDir, writeJson } from "../../test/helpers/fs.ts";
-import type { JiraParentRef } from "../integrations/jira-hierarchy.ts";
 import type { JiraIssue } from "../integrations/jira.ts";
+import type { JiraParentRef } from "../integrations/jira-hierarchy.ts";
 import { FrontmatterStore } from "../state/frontmatter-store.ts";
 import type { MappedFieldState } from "./mapped-field-sync.ts";
 import type { NormalizedPayload } from "./normalizer.ts";
 import {
-	type ParentSyncContext,
 	createParentSyncContext,
 	detectParentConflict,
 	findParentLinkProblems,
 	formatParentSection,
 	orderByParent,
+	type ParentSyncContext,
 	parentNeedsPull,
 	planIssueCreation,
 	planParentMerge,

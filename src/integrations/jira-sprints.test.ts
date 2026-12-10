@@ -1,13 +1,13 @@
 import { describe, expect, it, mock } from "bun:test";
+import { JiraClient, type JiraIssue } from "./jira.ts";
 import {
-	type JiraSprint,
-	SPRINT_FIELD_SCHEMA,
 	findSprintFieldId,
+	type JiraSprint,
 	parseBoard,
 	parseSprint,
 	parseSprintFieldValue,
+	SPRINT_FIELD_SCHEMA,
 } from "./jira-sprints.ts";
-import { JiraClient, type JiraIssue } from "./jira.ts";
 
 type ToolCall = [string, Record<string, unknown>];
 

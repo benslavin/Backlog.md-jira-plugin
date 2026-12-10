@@ -2,11 +2,11 @@ import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import { cleanupDir, uniqueTestDir, writeJson } from "../../test/helpers/fs.ts";
 import type { JiraIssue } from "../integrations/jira.ts";
 import {
-	type FieldMapping,
-	FieldMappingConfigError,
 	buildMappedFieldUpdates,
 	coerceForTarget,
 	convertJiraValue,
+	type FieldMapping,
+	FieldMappingConfigError,
 	getIssueFieldsParam,
 	getJiraFieldValue,
 	getMappedJiraValue,

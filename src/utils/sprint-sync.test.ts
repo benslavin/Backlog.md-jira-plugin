@@ -3,28 +3,28 @@ import { spawnSync } from "node:child_process";
 import { cleanupDir, uniqueTestDir, writeJson } from "../../test/helpers/fs.ts";
 import { applyFieldResolutions } from "../commands/sync.ts";
 import { BacklogClient, type BacklogTask } from "../integrations/backlog.ts";
-import type { JiraSprint } from "../integrations/jira-sprints.ts";
 import type { JiraIssue } from "../integrations/jira.ts";
+import type { JiraSprint } from "../integrations/jira-sprints.ts";
 import { MilestoneAdapter } from "../integrations/milestones.ts";
 import { SprintRegistry } from "../state/sprint-registry.ts";
 import type { Snapshot } from "../state/types.ts";
 import type { SprintMapping } from "./field-mapping.ts";
 import type { MappedFieldState } from "./mapped-field-sync.ts";
 import {
-	type NormalizedPayload,
 	computeHash,
+	type NormalizedPayload,
 	normalizeBacklogTask,
 	normalizeJiraIssue,
 } from "./normalizer.ts";
 import {
-	SPRINT_CONFLICT_FIELD,
 	loadSprintPayloadSource,
+	SPRINT_CONFLICT_FIELD,
 } from "./sprint-payload.ts";
 import {
-	type SprintSyncContext,
 	createSprintSyncContext,
 	detectSprintConflict,
 	planSprintMerge,
+	type SprintSyncContext,
 } from "./sprint-sync.ts";
 import { classifySyncState } from "./sync-state.ts";
 import { readTaskLink, writeTaskLink } from "./task-links.ts";

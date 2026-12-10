@@ -7534,98 +7534,6 @@ var require_prompts3 = __commonJS(function(exports, module) {
   module.exports = isNodeLT("8.6.0") ? require_dist() : require_lib();
 });
 
-// src/integrations/jira-sprints.ts
-function text(value) {
-  if (value === undefined || value === null)
-    return;
-  const s = String(value).trim();
-  return s && s !== "<null>" ? s : undefined;
-}
-function sprintState(value) {
-  const state = text(value)?.toLowerCase();
-  return SPRINT_STATES.find((s) => s === state);
-}
-function parseLegacySprintString(value) {
-  const match = value.match(/\[(.*)\]\s*$/s);
-  if (!match)
-    return null;
-  const record = {};
-  for (const part of match[1].split(/,(?=[A-Za-z]+=)/)) {
-    const eq = part.indexOf("=");
-    if (eq > 0)
-      record[part.slice(0, eq)] = part.slice(eq + 1);
-  }
-  return record;
-}
-function parseSprint(value) {
-  let raw = null;
-  if (typeof value === "string") {
-    raw = parseLegacySprintString(value);
-  } else if (value && typeof value === "object" && !Array.isArray(value)) {
-    raw = value;
-  }
-  if (!raw)
-    return null;
-  const id = text(raw.id);
-  const name = text(raw.name);
-  const state = sprintState(raw.state);
-  if (!id || id === "-1" || !name || !state)
-    return null;
-  const sprint = { id, name, state };
-  const startDate = text(raw.startDate ?? raw.start_date);
-  const endDate = text(raw.endDate ?? raw.end_date);
-  const completeDate = text(raw.completeDate ?? raw.complete_date);
-  const goal = text(raw.goal);
-  const boardId = text(raw.boardId ?? raw.originBoardId ?? raw.origin_board_id ?? raw.board_id ?? raw.rapidViewId);
-  if (startDate)
-    sprint.startDate = startDate;
-  if (endDate)
-    sprint.endDate = endDate;
-  if (completeDate)
-    sprint.completeDate = completeDate;
-  if (goal)
-    sprint.goal = goal;
-  if (boardId && boardId !== "-1")
-    sprint.boardId = boardId;
-  return sprint;
-}
-function parseSprintFieldValue(value) {
-  if (value === undefined || value === null)
-    return [];
-  if (!Array.isArray(value) && typeof value === "object" && "value" in value && !("id" in value)) {
-    return parseSprintFieldValue(value.value);
-  }
-  const items = Array.isArray(value) ? value : [value];
-  return items.map((item) => parseSprint(item)).filter((sprint) => sprint !== null);
-}
-function findSprintFieldId(fields) {
-  const field = fields.find((f) => f.schema?.custom === SPRINT_FIELD_SCHEMA);
-  return field?.id ?? null;
-}
-function parseBoard(value) {
-  if (!value || typeof value !== "object" || Array.isArray(value))
-    return null;
-  const raw = value;
-  const id = text(raw.id);
-  if (!id || id === "-1")
-    return null;
-  const type = text(raw.type)?.toLowerCase() ?? "unknown";
-  return {
-    id,
-    name: text(raw.name) ?? "",
-    type,
-    supportsSprints: type !== "kanban"
-  };
-}
-var SPRINT_FIELD_SCHEMA = "com.pyxis.greenhopper.jira:gh-sprint", SPRINT_STATES;
-var init_jira_sprints = __esm(() => {
-  SPRINT_STATES = [
-    "future",
-    "active",
-    "closed"
-  ];
-});
-
 // node_modules/zod/v4/core/util.js
 function getEnumValues(entries) {
   const numericValues = Object.values(entries).filter((v) => typeof v === "number");
@@ -25708,8 +25616,8 @@ ${errors.map((e) => `  - ${e}`).join(`
 import {
   existsSync as existsSync4,
   mkdirSync as mkdirSync3,
-  readFileSync as readFileSync6,
   readdirSync,
+  readFileSync as readFileSync6,
   writeFileSync as writeFileSync5
 } from "node:fs";
 import { join as join5 } from "node:path";
@@ -26057,13 +25965,105 @@ var init_hierarchy_config = __esm(() => {
   init_logger();
 });
 
+// src/integrations/jira-sprints.ts
+function text(value) {
+  if (value === undefined || value === null)
+    return;
+  const s = String(value).trim();
+  return s && s !== "<null>" ? s : undefined;
+}
+function sprintState(value) {
+  const state = text(value)?.toLowerCase();
+  return SPRINT_STATES.find((s) => s === state);
+}
+function parseLegacySprintString(value) {
+  const match = value.match(/\[(.*)\]\s*$/s);
+  if (!match)
+    return null;
+  const record = {};
+  for (const part of match[1].split(/,(?=[A-Za-z]+=)/)) {
+    const eq = part.indexOf("=");
+    if (eq > 0)
+      record[part.slice(0, eq)] = part.slice(eq + 1);
+  }
+  return record;
+}
+function parseSprint(value) {
+  let raw = null;
+  if (typeof value === "string") {
+    raw = parseLegacySprintString(value);
+  } else if (value && typeof value === "object" && !Array.isArray(value)) {
+    raw = value;
+  }
+  if (!raw)
+    return null;
+  const id = text(raw.id);
+  const name = text(raw.name);
+  const state = sprintState(raw.state);
+  if (!id || id === "-1" || !name || !state)
+    return null;
+  const sprint = { id, name, state };
+  const startDate = text(raw.startDate ?? raw.start_date);
+  const endDate = text(raw.endDate ?? raw.end_date);
+  const completeDate = text(raw.completeDate ?? raw.complete_date);
+  const goal = text(raw.goal);
+  const boardId = text(raw.boardId ?? raw.originBoardId ?? raw.origin_board_id ?? raw.board_id ?? raw.rapidViewId);
+  if (startDate)
+    sprint.startDate = startDate;
+  if (endDate)
+    sprint.endDate = endDate;
+  if (completeDate)
+    sprint.completeDate = completeDate;
+  if (goal)
+    sprint.goal = goal;
+  if (boardId && boardId !== "-1")
+    sprint.boardId = boardId;
+  return sprint;
+}
+function parseSprintFieldValue(value) {
+  if (value === undefined || value === null)
+    return [];
+  if (!Array.isArray(value) && typeof value === "object" && "value" in value && !("id" in value)) {
+    return parseSprintFieldValue(value.value);
+  }
+  const items = Array.isArray(value) ? value : [value];
+  return items.map((item) => parseSprint(item)).filter((sprint) => sprint !== null);
+}
+function findSprintFieldId(fields) {
+  const field = fields.find((f) => f.schema?.custom === SPRINT_FIELD_SCHEMA);
+  return field?.id ?? null;
+}
+function parseBoard(value) {
+  if (!value || typeof value !== "object" || Array.isArray(value))
+    return null;
+  const raw = value;
+  const id = text(raw.id);
+  if (!id || id === "-1")
+    return null;
+  const type = text(raw.type)?.toLowerCase() ?? "unknown";
+  return {
+    id,
+    name: text(raw.name) ?? "",
+    type,
+    supportsSprints: type !== "kanban"
+  };
+}
+var SPRINT_FIELD_SCHEMA = "com.pyxis.greenhopper.jira:gh-sprint", SPRINT_STATES;
+var init_jira_sprints = __esm(() => {
+  SPRINT_STATES = [
+    "future",
+    "active",
+    "closed"
+  ];
+});
+
 // src/integrations/milestones.ts
 import { spawn as spawn2 } from "node:child_process";
 import {
   existsSync as existsSync6,
   mkdirSync as mkdirSync5,
-  readFileSync as readFileSync8,
   readdirSync as readdirSync2,
+  readFileSync as readFileSync8,
   writeFileSync as writeFileSync7
 } from "node:fs";
 import { join as join7 } from "node:path";
@@ -28225,8 +28225,8 @@ function registerMapFieldsCommand(program) {
 }
 var init_map_fields = __esm(() => {
   init_source();
-  init_jira_sprints();
   init_jira();
+  init_jira_sprints();
   init_field_mapping();
   init_jira_config();
   init_logger();
@@ -28697,7 +28697,7 @@ var init_setup = __esm(() => {
 });
 
 // src/utils/id-resolver.ts
-import { existsSync as existsSync9, readFileSync as readFileSync11, readdirSync as readdirSync3 } from "node:fs";
+import { existsSync as existsSync9, readdirSync as readdirSync3, readFileSync as readFileSync11 } from "node:fs";
 import { join as join10 } from "node:path";
 function createIdIndex(store, cwd = process.cwd()) {
   const taskIds = listTaskIds(cwd);
@@ -28856,7 +28856,7 @@ var init_id_resolver = __esm(() => {
 });
 
 // src/utils/task-parents.ts
-import { existsSync as existsSync10, readFileSync as readFileSync12, readdirSync as readdirSync4, writeFileSync as writeFileSync9 } from "node:fs";
+import { existsSync as existsSync10, readdirSync as readdirSync4, readFileSync as readFileSync12, writeFileSync as writeFileSync9 } from "node:fs";
 import { join as join11 } from "node:path";
 function taskFileId(taskId) {
   try {
@@ -30472,8 +30472,8 @@ async function doctorCommand() {
     process.exit(1);
 }
 var init_doctor = __esm(() => {
-  init_jira_hierarchy();
   init_jira();
+  init_jira_hierarchy();
   init_mcp_image();
   init_milestones();
   init_sprint_registry();
@@ -31827,8 +31827,8 @@ async function configureCommand(options = {}) {
 var import_prompts, CONFIGURE_STEPS, STEP_INFO, FIELD_SAMPLE_SIZE = 50, WizardCancelled, WizardBack, STEP_RUNNERS;
 var init_configure = __esm(() => {
   init_source();
-  init_jira_sprints();
   init_jira();
+  init_jira_sprints();
   init_config_file();
   init_field_mapping();
   init_jira_config();
@@ -31970,7 +31970,9 @@ var package_default = {
   description: "Bidirectional sync plugin between Backlog.md and Jira via MCP",
   type: "module",
   author: "Emanuel Ciuca <emanuel.ciuca@gmail.com>",
-  contributors: ["Ben Slavin <ben@benslavin.com>"],
+  contributors: [
+    "Ben Slavin <ben@benslavin.com>"
+  ],
   license: "MIT",
   repository: {
     type: "git",
@@ -31995,7 +31997,12 @@ var package_default = {
   bin: {
     "backlog-jira": "dist/cli.js"
   },
-  files: ["dist", "README.md", "LICENSE", "CHANGELOG.md"],
+  files: [
+    "dist",
+    "README.md",
+    "LICENSE",
+    "CHANGELOG.md"
+  ],
   publishConfig: {
     access: "public"
   },
@@ -32018,7 +32025,7 @@ var package_default = {
     prompts: "^2.4.2"
   },
   devDependencies: {
-    "@biomejs/biome": "^1.9.4",
+    "@biomejs/biome": "^2.6.10",
     "@types/node": "^20.19.43",
     "@types/prompts": "^2.4.9",
     "bun-types": "^1.4.5",
@@ -33262,218 +33269,9 @@ Added via: backlog-jira init`;
   }
 }
 
-// src/commands/map-assignees.ts
-init_source();
-init_jira();
-init_assignee_mapping();
-init_jira_config();
-init_logger();
-import { existsSync as existsSync16, readFileSync as readFileSync17, writeFileSync as writeFileSync12 } from "node:fs";
-import { join as join17 } from "node:path";
+// src/commands/map.ts
 import { stdin as input, stdout as output } from "node:process";
 import * as readline from "node:readline/promises";
-async function showMappings() {
-  console.log(source_default.bold.cyan(`
-\uD83D\uDCCB Current Assignee Mappings
-`));
-  console.log(getAssigneeMappingDescription());
-  console.log();
-}
-async function addMapping(backlogUser, jiraUser, options = {}) {
-  const configPath = join17(process.cwd(), ".backlog-jira", "config.json");
-  if (!existsSync16(configPath)) {
-    console.error(source_default.red("❌ Configuration not found"));
-    console.log(source_default.gray("   Run 'backlog-jira init' first"));
-    process.exit(1);
-  }
-  const content = readFileSync17(configPath, "utf-8");
-  const config = JSON.parse(content);
-  if (!config.backlog) {
-    config.backlog = {};
-  }
-  if (!config.backlog.assigneeMapping) {
-    config.backlog.assigneeMapping = {};
-  }
-  const cleanBacklogUser = backlogUser.startsWith("@") ? backlogUser.substring(1) : backlogUser;
-  const existingMapping = config.backlog.assigneeMapping[cleanBacklogUser];
-  if (existingMapping && !options.force) {
-    console.error(source_default.red(`❌ Mapping for @${cleanBacklogUser} already exists: ${existingMapping}`));
-    console.log(source_default.gray("   Use --force to overwrite"));
-    process.exit(1);
-  }
-  config.backlog.assigneeMapping[cleanBacklogUser] = jiraUser;
-  writeFileSync12(configPath, JSON.stringify(config, null, 2));
-  console.log(source_default.green(`✓ Added mapping: @${cleanBacklogUser} → ${jiraUser}`));
-  logger.info({ backlogUser: cleanBacklogUser, jiraUser }, "Added assignee mapping");
-}
-async function removeMapping2(backlogUser) {
-  const configPath = join17(process.cwd(), ".backlog-jira", "config.json");
-  if (!existsSync16(configPath)) {
-    console.error(source_default.red("❌ Configuration not found"));
-    console.log(source_default.gray("   Run 'backlog-jira init' first"));
-    process.exit(1);
-  }
-  const content = readFileSync17(configPath, "utf-8");
-  const config = JSON.parse(content);
-  const cleanBacklogUser = backlogUser.startsWith("@") ? backlogUser.substring(1) : backlogUser;
-  const explicitMapping = config.backlog?.assigneeMapping?.[cleanBacklogUser];
-  const autoMapping = config.backlog?.autoMappedAssignees?.[cleanBacklogUser];
-  if (!explicitMapping && !autoMapping) {
-    console.error(source_default.red(`❌ No mapping found for @${cleanBacklogUser}`));
-    process.exit(1);
-  }
-  let jiraUser;
-  if (explicitMapping) {
-    jiraUser = explicitMapping;
-    delete config.backlog.assigneeMapping[cleanBacklogUser];
-    console.log(source_default.green(`✓ Removed explicit mapping: @${cleanBacklogUser} → ${jiraUser}`));
-  } else {
-    jiraUser = autoMapping;
-    delete config.backlog.autoMappedAssignees[cleanBacklogUser];
-    console.log(source_default.green(`✓ Removed auto-discovered mapping: @${cleanBacklogUser} → ${jiraUser}`));
-  }
-  writeFileSync12(configPath, JSON.stringify(config, null, 2));
-  logger.info({ backlogUser: cleanBacklogUser, jiraUser }, "Removed assignee mapping");
-}
-async function promoteMapping(backlogUser) {
-  const configPath = join17(process.cwd(), ".backlog-jira", "config.json");
-  if (!existsSync16(configPath)) {
-    console.error(source_default.red("❌ Configuration not found"));
-    console.log(source_default.gray("   Run 'backlog-jira init' first"));
-    process.exit(1);
-  }
-  const content = readFileSync17(configPath, "utf-8");
-  const config = JSON.parse(content);
-  const cleanBacklogUser = backlogUser.startsWith("@") ? backlogUser.substring(1) : backlogUser;
-  const autoMapping = config.backlog?.autoMappedAssignees?.[cleanBacklogUser];
-  if (!autoMapping) {
-    console.error(source_default.red(`❌ No auto-discovered mapping found for @${cleanBacklogUser}`));
-    process.exit(1);
-  }
-  if (!config.backlog) {
-    config.backlog = {};
-  }
-  if (!config.backlog.assigneeMapping) {
-    config.backlog.assigneeMapping = {};
-  }
-  config.backlog.assigneeMapping[cleanBacklogUser] = autoMapping;
-  delete config.backlog.autoMappedAssignees[cleanBacklogUser];
-  writeFileSync12(configPath, JSON.stringify(config, null, 2));
-  console.log(source_default.green(`✓ Promoted auto-discovered mapping to explicit: @${cleanBacklogUser} → ${autoMapping}`));
-  logger.info({ backlogUser: cleanBacklogUser, jiraUser: autoMapping }, "Promoted auto-discovered mapping to explicit");
-}
-async function interactiveMapping() {
-  const rl = readline.createInterface({ input, output });
-  const jira = new JiraClient(getJiraClientOptions());
-  try {
-    console.log(source_default.bold.cyan(`
-\uD83D\uDD17 Interactive Assignee Mapping
-`));
-    console.log(source_default.gray(`Let's map Backlog assignees to Jira user identifiers.
-`));
-    const backlogUser = await rl.question("Backlog assignee (e.g., @john.doe): ");
-    if (!backlogUser || backlogUser.trim() === "") {
-      console.log(source_default.yellow("Cancelled"));
-      return;
-    }
-    const cleanBacklogUser = backlogUser.startsWith("@") ? backlogUser.substring(1) : backlogUser;
-    console.log(source_default.gray(`
-Searching for Jira users (this may take a moment)...
-`));
-    const users = await jira.searchUsers(cleanBacklogUser);
-    if (users.length === 0) {
-      console.log(source_default.yellow(`No Jira users found matching "${cleanBacklogUser}"`));
-      console.log(source_default.gray(`
-You can add the mapping manually with:`));
-      console.log(source_default.cyan(`  backlog-jira map-assignees add @${cleanBacklogUser} <jira-user-id>`));
-      return;
-    }
-    console.log(source_default.bold(`Found Jira users:
-`));
-    users.forEach((user, idx) => {
-      console.log(`[${idx + 1}] ${user.displayName} (${user.emailAddress || user.accountId})`);
-    });
-    console.log("[0] Cancel");
-    const choice = await rl.question(`
-Select user number: `);
-    const idx = Number.parseInt(choice, 10);
-    if (idx === 0 || Number.isNaN(idx)) {
-      console.log(source_default.yellow("Cancelled"));
-      return;
-    }
-    if (idx < 1 || idx > users.length) {
-      console.log(source_default.red("Invalid selection"));
-      return;
-    }
-    const selectedUser = users[idx - 1];
-    const jiraUserId = selectedUser.emailAddress || selectedUser.accountId;
-    await addMapping(cleanBacklogUser, jiraUserId, { force: false });
-  } catch (error) {
-    logger.error({ error }, "Interactive mapping failed");
-    console.error(source_default.red(`Error: ${error}`));
-    throw error;
-  } finally {
-    rl.close();
-    try {
-      await jira.close();
-    } catch {}
-  }
-}
-function registerMapAssigneesCommand(program) {
-  const mapAssigneesCmd = program.command("map-assignees").description("Manage Backlog ↔ Jira assignee mappings");
-  mapAssigneesCmd.command("show").alias("list").description("Show current assignee mappings").action(async () => {
-    try {
-      await showMappings();
-    } catch (error) {
-      logger.error({ error }, "Show mappings failed");
-      console.error(source_default.red(`Error: ${error}`));
-      process.exit(1);
-    }
-  });
-  mapAssigneesCmd.command("add").description("Add an assignee mapping").argument("<backlog-user>", "Backlog assignee (e.g., @john.doe)").argument("<jira-user>", "Jira user identifier (email, accountId, or display name)").option("--force", "Overwrite existing mapping").action(async (backlogUser, jiraUser, options) => {
-    try {
-      await addMapping(backlogUser, jiraUser, options);
-    } catch (error) {
-      logger.error({ error }, "Add mapping failed");
-      console.error(source_default.red(`Error: ${error}`));
-      process.exit(1);
-    }
-  });
-  mapAssigneesCmd.command("remove").alias("rm").description("Remove an assignee mapping").argument("<backlog-user>", "Backlog assignee (e.g., @john.doe)").action(async (backlogUser) => {
-    try {
-      await removeMapping2(backlogUser);
-    } catch (error) {
-      logger.error({ error }, "Remove mapping failed");
-      console.error(source_default.red(`Error: ${error}`));
-      process.exit(1);
-    }
-  });
-  mapAssigneesCmd.command("promote").description("Promote an auto-discovered mapping to an explicit mapping (approve)").argument("<backlog-user>", "Backlog assignee (e.g., @john.doe)").action(async (backlogUser) => {
-    try {
-      await promoteMapping(backlogUser);
-    } catch (error) {
-      logger.error({ error }, "Promote mapping failed");
-      console.error(source_default.red(`Error: ${error}`));
-      process.exit(1);
-    }
-  });
-  mapAssigneesCmd.command("interactive").alias("i").description("Interactively map assignees").action(async () => {
-    try {
-      await interactiveMapping();
-    } catch (error) {
-      logger.error({ error }, "Interactive mapping failed");
-      console.error(source_default.red(`Error: ${error}`));
-      process.exit(1);
-    }
-  });
-}
-
-// src/cli.ts
-init_map_fields();
-
-// src/commands/map.ts
-import { stdin as input2, stdout as output2 } from "node:process";
-import * as readline2 from "node:readline/promises";
 init_jira();
 init_store();
 init_frontmatter();
@@ -33578,7 +33376,7 @@ async function interactiveMap() {
   const store = new FrontmatterStore;
   const backlog = new BacklogClient;
   const jira = new JiraClient(getJiraClientOptions());
-  const rl = readline2.createInterface({ input: input2, output: output2 });
+  const rl = readline.createInterface({ input, output });
   try {
     const tasks = await backlog.listTasks();
     const existingMappings = store.getAllMappings();
@@ -33765,6 +33563,215 @@ function registerMapCommand(program) {
     }
   });
 }
+
+// src/commands/map-assignees.ts
+init_source();
+init_jira();
+init_assignee_mapping();
+init_jira_config();
+init_logger();
+import { existsSync as existsSync16, readFileSync as readFileSync17, writeFileSync as writeFileSync12 } from "node:fs";
+import { join as join17 } from "node:path";
+import { stdin as input2, stdout as output2 } from "node:process";
+import * as readline2 from "node:readline/promises";
+async function showMappings() {
+  console.log(source_default.bold.cyan(`
+\uD83D\uDCCB Current Assignee Mappings
+`));
+  console.log(getAssigneeMappingDescription());
+  console.log();
+}
+async function addMapping(backlogUser, jiraUser, options = {}) {
+  const configPath = join17(process.cwd(), ".backlog-jira", "config.json");
+  if (!existsSync16(configPath)) {
+    console.error(source_default.red("❌ Configuration not found"));
+    console.log(source_default.gray("   Run 'backlog-jira init' first"));
+    process.exit(1);
+  }
+  const content = readFileSync17(configPath, "utf-8");
+  const config = JSON.parse(content);
+  if (!config.backlog) {
+    config.backlog = {};
+  }
+  if (!config.backlog.assigneeMapping) {
+    config.backlog.assigneeMapping = {};
+  }
+  const cleanBacklogUser = backlogUser.startsWith("@") ? backlogUser.substring(1) : backlogUser;
+  const existingMapping = config.backlog.assigneeMapping[cleanBacklogUser];
+  if (existingMapping && !options.force) {
+    console.error(source_default.red(`❌ Mapping for @${cleanBacklogUser} already exists: ${existingMapping}`));
+    console.log(source_default.gray("   Use --force to overwrite"));
+    process.exit(1);
+  }
+  config.backlog.assigneeMapping[cleanBacklogUser] = jiraUser;
+  writeFileSync12(configPath, JSON.stringify(config, null, 2));
+  console.log(source_default.green(`✓ Added mapping: @${cleanBacklogUser} → ${jiraUser}`));
+  logger.info({ backlogUser: cleanBacklogUser, jiraUser }, "Added assignee mapping");
+}
+async function removeMapping2(backlogUser) {
+  const configPath = join17(process.cwd(), ".backlog-jira", "config.json");
+  if (!existsSync16(configPath)) {
+    console.error(source_default.red("❌ Configuration not found"));
+    console.log(source_default.gray("   Run 'backlog-jira init' first"));
+    process.exit(1);
+  }
+  const content = readFileSync17(configPath, "utf-8");
+  const config = JSON.parse(content);
+  const cleanBacklogUser = backlogUser.startsWith("@") ? backlogUser.substring(1) : backlogUser;
+  const explicitMapping = config.backlog?.assigneeMapping?.[cleanBacklogUser];
+  const autoMapping = config.backlog?.autoMappedAssignees?.[cleanBacklogUser];
+  if (!explicitMapping && !autoMapping) {
+    console.error(source_default.red(`❌ No mapping found for @${cleanBacklogUser}`));
+    process.exit(1);
+  }
+  let jiraUser;
+  if (explicitMapping) {
+    jiraUser = explicitMapping;
+    delete config.backlog.assigneeMapping[cleanBacklogUser];
+    console.log(source_default.green(`✓ Removed explicit mapping: @${cleanBacklogUser} → ${jiraUser}`));
+  } else {
+    jiraUser = autoMapping;
+    delete config.backlog.autoMappedAssignees[cleanBacklogUser];
+    console.log(source_default.green(`✓ Removed auto-discovered mapping: @${cleanBacklogUser} → ${jiraUser}`));
+  }
+  writeFileSync12(configPath, JSON.stringify(config, null, 2));
+  logger.info({ backlogUser: cleanBacklogUser, jiraUser }, "Removed assignee mapping");
+}
+async function promoteMapping(backlogUser) {
+  const configPath = join17(process.cwd(), ".backlog-jira", "config.json");
+  if (!existsSync16(configPath)) {
+    console.error(source_default.red("❌ Configuration not found"));
+    console.log(source_default.gray("   Run 'backlog-jira init' first"));
+    process.exit(1);
+  }
+  const content = readFileSync17(configPath, "utf-8");
+  const config = JSON.parse(content);
+  const cleanBacklogUser = backlogUser.startsWith("@") ? backlogUser.substring(1) : backlogUser;
+  const autoMapping = config.backlog?.autoMappedAssignees?.[cleanBacklogUser];
+  if (!autoMapping) {
+    console.error(source_default.red(`❌ No auto-discovered mapping found for @${cleanBacklogUser}`));
+    process.exit(1);
+  }
+  if (!config.backlog) {
+    config.backlog = {};
+  }
+  if (!config.backlog.assigneeMapping) {
+    config.backlog.assigneeMapping = {};
+  }
+  config.backlog.assigneeMapping[cleanBacklogUser] = autoMapping;
+  delete config.backlog.autoMappedAssignees[cleanBacklogUser];
+  writeFileSync12(configPath, JSON.stringify(config, null, 2));
+  console.log(source_default.green(`✓ Promoted auto-discovered mapping to explicit: @${cleanBacklogUser} → ${autoMapping}`));
+  logger.info({ backlogUser: cleanBacklogUser, jiraUser: autoMapping }, "Promoted auto-discovered mapping to explicit");
+}
+async function interactiveMapping() {
+  const rl = readline2.createInterface({ input: input2, output: output2 });
+  const jira = new JiraClient(getJiraClientOptions());
+  try {
+    console.log(source_default.bold.cyan(`
+\uD83D\uDD17 Interactive Assignee Mapping
+`));
+    console.log(source_default.gray(`Let's map Backlog assignees to Jira user identifiers.
+`));
+    const backlogUser = await rl.question("Backlog assignee (e.g., @john.doe): ");
+    if (!backlogUser || backlogUser.trim() === "") {
+      console.log(source_default.yellow("Cancelled"));
+      return;
+    }
+    const cleanBacklogUser = backlogUser.startsWith("@") ? backlogUser.substring(1) : backlogUser;
+    console.log(source_default.gray(`
+Searching for Jira users (this may take a moment)...
+`));
+    const users = await jira.searchUsers(cleanBacklogUser);
+    if (users.length === 0) {
+      console.log(source_default.yellow(`No Jira users found matching "${cleanBacklogUser}"`));
+      console.log(source_default.gray(`
+You can add the mapping manually with:`));
+      console.log(source_default.cyan(`  backlog-jira map-assignees add @${cleanBacklogUser} <jira-user-id>`));
+      return;
+    }
+    console.log(source_default.bold(`Found Jira users:
+`));
+    users.forEach((user, idx) => {
+      console.log(`[${idx + 1}] ${user.displayName} (${user.emailAddress || user.accountId})`);
+    });
+    console.log("[0] Cancel");
+    const choice = await rl.question(`
+Select user number: `);
+    const idx = Number.parseInt(choice, 10);
+    if (idx === 0 || Number.isNaN(idx)) {
+      console.log(source_default.yellow("Cancelled"));
+      return;
+    }
+    if (idx < 1 || idx > users.length) {
+      console.log(source_default.red("Invalid selection"));
+      return;
+    }
+    const selectedUser = users[idx - 1];
+    const jiraUserId = selectedUser.emailAddress || selectedUser.accountId;
+    await addMapping(cleanBacklogUser, jiraUserId, { force: false });
+  } catch (error) {
+    logger.error({ error }, "Interactive mapping failed");
+    console.error(source_default.red(`Error: ${error}`));
+    throw error;
+  } finally {
+    rl.close();
+    try {
+      await jira.close();
+    } catch {}
+  }
+}
+function registerMapAssigneesCommand(program) {
+  const mapAssigneesCmd = program.command("map-assignees").description("Manage Backlog ↔ Jira assignee mappings");
+  mapAssigneesCmd.command("show").alias("list").description("Show current assignee mappings").action(async () => {
+    try {
+      await showMappings();
+    } catch (error) {
+      logger.error({ error }, "Show mappings failed");
+      console.error(source_default.red(`Error: ${error}`));
+      process.exit(1);
+    }
+  });
+  mapAssigneesCmd.command("add").description("Add an assignee mapping").argument("<backlog-user>", "Backlog assignee (e.g., @john.doe)").argument("<jira-user>", "Jira user identifier (email, accountId, or display name)").option("--force", "Overwrite existing mapping").action(async (backlogUser, jiraUser, options) => {
+    try {
+      await addMapping(backlogUser, jiraUser, options);
+    } catch (error) {
+      logger.error({ error }, "Add mapping failed");
+      console.error(source_default.red(`Error: ${error}`));
+      process.exit(1);
+    }
+  });
+  mapAssigneesCmd.command("remove").alias("rm").description("Remove an assignee mapping").argument("<backlog-user>", "Backlog assignee (e.g., @john.doe)").action(async (backlogUser) => {
+    try {
+      await removeMapping2(backlogUser);
+    } catch (error) {
+      logger.error({ error }, "Remove mapping failed");
+      console.error(source_default.red(`Error: ${error}`));
+      process.exit(1);
+    }
+  });
+  mapAssigneesCmd.command("promote").description("Promote an auto-discovered mapping to an explicit mapping (approve)").argument("<backlog-user>", "Backlog assignee (e.g., @john.doe)").action(async (backlogUser) => {
+    try {
+      await promoteMapping(backlogUser);
+    } catch (error) {
+      logger.error({ error }, "Promote mapping failed");
+      console.error(source_default.red(`Error: ${error}`));
+      process.exit(1);
+    }
+  });
+  mapAssigneesCmd.command("interactive").alias("i").description("Interactively map assignees").action(async () => {
+    try {
+      await interactiveMapping();
+    } catch (error) {
+      logger.error({ error }, "Interactive mapping failed");
+      console.error(source_default.red(`Error: ${error}`));
+      process.exit(1);
+    }
+  });
+}
+
+// src/cli.ts
+init_map_fields();
 
 // src/commands/mcp.ts
 init_source();

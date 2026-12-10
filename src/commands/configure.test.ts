@@ -12,7 +12,7 @@ import { join } from "node:path";
 import type { PromptObject } from "prompts";
 import { cleanupDir, uniqueTestDir, writeJson } from "../../test/helpers/fs.ts";
 import type { RawConfig } from "../utils/config-file.ts";
-import { CONFIGURE_STEPS, type WizardJira, runConfigure } from "./configure.ts";
+import { CONFIGURE_STEPS, runConfigure, type WizardJira } from "./configure.ts";
 
 const JIRA_ENV = [
 	"JIRA_URL",

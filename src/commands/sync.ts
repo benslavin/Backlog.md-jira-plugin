@@ -6,56 +6,56 @@ import { FrontmatterStore } from "../state/store.ts";
 import { promptForConflictResolution } from "../ui/conflict-resolver.ts";
 import {
 	type FieldMapping,
-	type MappedValue,
-	type SprintMapping,
 	loadFieldMappings,
 	loadSprintMapping,
+	type MappedValue,
 	readTaskFrontmatter,
+	type SprintMapping,
 } from "../utils/field-mapping.ts";
 import { getTaskFilePath, updateJiraMetadata } from "../utils/frontmatter.ts";
 import { formatIdPair, resolveTaskArgs } from "../utils/id-resolver.ts";
 import { getJiraClientOptions } from "../utils/jira-config.ts";
 import { logger } from "../utils/logger.ts";
 import {
-	MappedFieldPushError,
-	type MappedFieldState,
 	applyMappedFieldMerge,
 	detectMappedFieldConflicts,
 	getOverriddenCoreFields,
+	MappedFieldPushError,
+	type MappedFieldState,
 	parseManualMappedValue,
 	planMappedFieldMerge,
 	recordMatchingSnapshots,
 } from "../utils/mapped-field-sync.ts";
 import {
-	type NormalizedPayload,
 	backlogDescriptionForJira,
 	computeHash,
+	type NormalizedPayload,
 	normalizeBacklogTask,
 	normalizeJiraIssue,
 } from "../utils/normalizer.ts";
 import { PARENT_PAYLOAD_KEY } from "../utils/parent-payload.ts";
 import {
-	type ParentSyncContext,
 	applyParentMerge,
 	createParentSyncContext,
 	detectParentConflict,
+	type ParentSyncContext,
 	parentNeedsPull,
 	planParentMerge,
 } from "../utils/parent-sync.ts";
 import { SPRINT_CONFLICT_FIELD } from "../utils/sprint-payload.ts";
 import {
-	type SprintSyncContext,
 	applySprintMerge,
 	createSprintSyncContext,
 	detectSprintConflict,
 	planSprintMerge,
+	type SprintSyncContext,
 } from "../utils/sprint-sync.ts";
-import { type SyncState, classifySyncState } from "../utils/sync-state.ts";
+import { classifySyncState, type SyncState } from "../utils/sync-state.ts";
 import { pull } from "./pull.ts";
 import { push } from "./push.ts";
 import {
-	BUILTIN_CONFLICT_FIELDS,
 	applyBuiltinFieldMerge,
+	BUILTIN_CONFLICT_FIELDS,
 	detectBuiltinFieldConflicts,
 	planBuiltinFieldMerge,
 } from "./sync-merge.ts";

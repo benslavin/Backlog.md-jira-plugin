@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import type { Snapshot } from "../state/store.ts";
-import { type NormalizedPayload, computeHash } from "./normalizer.ts";
+import { computeHash, type NormalizedPayload } from "./normalizer.ts";
 import { classifySyncState } from "./sync-state.ts";
 
 describe("sync-state", () => {

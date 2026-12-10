@@ -7,8 +7,8 @@ import { BacklogClient, type BacklogTask } from "../integrations/backlog.ts";
 import type { JiraIssue } from "../integrations/jira.ts";
 import type { Snapshot } from "../state/types.ts";
 import {
-	type FieldMapping,
 	buildMappedFieldUpdates,
+	type FieldMapping,
 	readTaskFrontmatter,
 } from "../utils/field-mapping.ts";
 import {
@@ -17,9 +17,9 @@ import {
 	updateFrontmatterFields,
 } from "../utils/frontmatter.ts";
 import {
-	type NormalizedPayload,
 	comparePayloads,
 	computeHash,
+	type NormalizedPayload,
 	normalizeBacklogTask,
 	normalizeJiraIssue,
 } from "../utils/normalizer.ts";

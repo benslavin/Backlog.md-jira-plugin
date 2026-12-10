@@ -4,10 +4,10 @@ import { join } from "node:path";
 import { cleanupDir, uniqueTestDir, writeJson } from "../../test/helpers/fs.ts";
 import { FrontmatterStore } from "../state/frontmatter-store.ts";
 import {
-	type IdIndex,
 	createIdIndex,
 	describeResolution,
 	formatIdPair,
+	type IdIndex,
 	resolutionState,
 	resolveId,
 	resolveTaskArg,

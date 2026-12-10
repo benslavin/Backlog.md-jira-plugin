@@ -1,10 +1,10 @@
 import type { BacklogTask } from "../integrations/backlog.ts";
+import type { JiraClient, JiraIssue } from "../integrations/jira.ts";
 import {
 	type IssueKind,
-	type ParentLinkVia,
 	kindOfIssue,
+	type ParentLinkVia,
 } from "../integrations/jira-hierarchy.ts";
-import type { JiraClient, JiraIssue } from "../integrations/jira.ts";
 import type { FrontmatterStore, Snapshot } from "../state/store.ts";
 import { displayTaskId, formatIdPair } from "./id-resolver.ts";
 import { logger } from "./logger.ts";
@@ -14,11 +14,11 @@ import type {
 } from "./mapped-field-sync.ts";
 import type { NormalizedPayload } from "./normalizer.ts";
 import {
-	PARENT_LINK_MAPPING,
-	PARENT_PAYLOAD_KEY,
 	backlogParentValue,
 	getIssueParent,
 	jiraParentValue,
+	PARENT_LINK_MAPPING,
+	PARENT_PAYLOAD_KEY,
 	parentLinksEnabled,
 	unlinkedParentTask,
 } from "./parent-payload.ts";

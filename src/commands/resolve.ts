@@ -1,9 +1,9 @@
 import type { Command } from "commander";
 import { FrontmatterStore } from "../state/store.ts";
 import {
-	type ResolvedId,
 	createIdIndex,
 	describeResolution,
+	type ResolvedId,
 	resolutionState,
 	resolveIds,
 } from "../utils/id-resolver.ts";

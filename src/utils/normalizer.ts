@@ -3,8 +3,8 @@ import type { BacklogTask } from "../integrations/backlog.ts";
 import type { JiraIssue } from "../integrations/jira.ts";
 import { mapJiraUserToBacklog } from "./assignee-mapping.ts";
 import {
-	type FieldMapping,
 	canonicalMappedValue,
+	type FieldMapping,
 	getBacklogTargetValue,
 	getMappedJiraValue,
 	isCoreOverrideTarget,
@@ -17,16 +17,16 @@ import {
 	parentLinksEnabled,
 } from "./parent-payload.ts";
 import {
-	SPRINT_PAYLOAD_KEY,
-	type SprintPayloadSource,
 	backlogSprintValue,
 	jiraSprintValue,
 	loadSprintPayloadSource,
+	SPRINT_PAYLOAD_KEY,
+	type SprintPayloadSource,
 } from "./sprint-payload.ts";
 import {
-	type StatusMappingConfig,
 	loadStatusMapping,
 	mapJiraStatusToBacklog,
+	type StatusMappingConfig,
 } from "./status-mapping.ts";
 
 /**

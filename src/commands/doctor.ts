@@ -2,12 +2,12 @@ import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
+import { JiraClient, type JiraClientOptions } from "../integrations/jira.ts";
 import {
 	findEpicLinkFieldId,
 	isJiraCloudUrl,
 } from "../integrations/jira-hierarchy.ts";
 import type { JiraSprint } from "../integrations/jira-sprints.ts";
-import { JiraClient, type JiraClientOptions } from "../integrations/jira.ts";
 import { describeMcpImage } from "../integrations/mcp-image.ts";
 import {
 	MilestoneAdapter,

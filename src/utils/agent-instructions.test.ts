@@ -2,13 +2,13 @@ import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import {
-	type InstructionMode,
 	addAgentInstructions,
 	ensureMcpGuidelines,
 	getCliModeContent,
 	getMarkers,
 	getMcpModeContent,
 	hasBacklogJiraGuidelines,
+	type InstructionMode,
 	stripGuidelineSection,
 	switchInstructionMode,
 	wrapWithMarkers,

@@ -10,17 +10,17 @@ import { loadHierarchyConfig } from "../utils/hierarchy-config.ts";
 import { logger } from "../utils/logger.ts";
 import { loadSprintPayloadSource } from "../utils/sprint-payload.ts";
 import {
-	type JiraParentRef,
-	type ParentLinkVia,
 	findEpicLinkFieldId,
 	isJiraCloudUrl,
+	type JiraParentRef,
+	type ParentLinkVia,
 	parseIssueParent,
 } from "./jira-hierarchy.ts";
 import {
+	findSprintFieldId,
 	type JiraBoard,
 	type JiraSprint,
 	type JiraSprintState,
-	findSprintFieldId,
 	parseBoard,
 	parseSprint,
 	parseSprintFieldValue,

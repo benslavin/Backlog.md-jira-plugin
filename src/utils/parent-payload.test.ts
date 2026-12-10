@@ -6,9 +6,9 @@ import { BacklogClient, type BacklogTask } from "../integrations/backlog.ts";
 import type { JiraIssue } from "../integrations/jira.ts";
 import type { Snapshot } from "../state/types.ts";
 import {
-	type NormalizedPayload,
 	comparePayloads,
 	computeHash,
+	type NormalizedPayload,
 	normalizeBacklogTask,
 	normalizeJiraIssue,
 } from "./normalizer.ts";

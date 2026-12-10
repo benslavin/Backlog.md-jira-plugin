@@ -5,22 +5,22 @@ import { JiraClient, type JiraIssue } from "../integrations/jira.ts";
 import { FrontmatterStore } from "../state/store.ts";
 import { mapBacklogAssigneeToJira } from "../utils/assignee-mapping.ts";
 import {
-	type FieldMapping,
-	type SprintMapping,
 	buildMappedJiraFields,
+	type FieldMapping,
 	loadFieldMappings,
 	loadSprintMapping,
 	readTaskFrontmatter,
+	type SprintMapping,
 } from "../utils/field-mapping.ts";
 import { getTaskFilePath, updateJiraMetadata } from "../utils/frontmatter.ts";
 import { resolveTaskArgs } from "../utils/id-resolver.ts";
 import { getJiraClientOptions } from "../utils/jira-config.ts";
 import { logger } from "../utils/logger.ts";
 import {
-	type MappedFieldFailure,
-	MappedFieldPushError,
 	createIssueWithMappedFields,
 	getOverriddenCoreFields,
+	type MappedFieldFailure,
+	MappedFieldPushError,
 	recordMatchingSnapshots,
 	recordPartialPush,
 	recordSyncedSnapshots,
@@ -37,8 +37,8 @@ import {
 import { PARENT_LINK_MAPPING } from "../utils/parent-payload.ts";
 import {
 	type CreationPlan,
-	type ParentSyncContext,
 	createParentSyncContext,
+	type ParentSyncContext,
 	parentKeyOfTask,
 	planIssueCreation,
 	pushParentFailures,
@@ -46,9 +46,9 @@ import {
 } from "../utils/parent-sync.ts";
 import { mapBacklogPriorityToJira } from "../utils/priority-mapping.ts";
 import {
-	type SprintPushContext,
 	createSprintPushContext,
 	pushTaskSprint,
+	type SprintPushContext,
 	sprintNeedsPush,
 } from "../utils/sprint-push.ts";
 import { findTransitionForStatus } from "../utils/status-mapping.ts";

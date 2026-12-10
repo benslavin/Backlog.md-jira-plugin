@@ -4,17 +4,17 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { cleanupDir, uniqueTestDir } from "../../test/helpers/fs.ts";
 import { BacklogClient } from "../integrations/backlog.ts";
-import type { JiraSprint } from "../integrations/jira-sprints.ts";
 import type { JiraIssue } from "../integrations/jira.ts";
+import type { JiraSprint } from "../integrations/jira-sprints.ts";
 import { MilestoneAdapter } from "../integrations/milestones.ts";
 import { SprintRegistry } from "../state/sprint-registry.ts";
 import type { SprintMapping } from "./field-mapping.ts";
 import {
-	type SprintPullContext,
 	applySprintPullScope,
 	createSprintPullContext,
 	pullTaskSprint,
 	refreshRegisteredSprints,
+	type SprintPullContext,
 	selectDisplayedSprint,
 	sprintDueDate,
 	sprintNeedsPull,

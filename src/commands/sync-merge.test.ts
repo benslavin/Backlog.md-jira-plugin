@@ -7,17 +7,17 @@ import type { Snapshot } from "../state/types.ts";
 import type { FieldMapping } from "../utils/field-mapping.ts";
 import type { MappedFieldState } from "../utils/mapped-field-sync.ts";
 import {
-	type NormalizedPayload,
 	computeHash,
+	type NormalizedPayload,
 	normalizeBacklogTask,
 	normalizeJiraIssue,
 } from "../utils/normalizer.ts";
 import { classifySyncState } from "../utils/sync-state.ts";
+import { applyFieldResolutions } from "./sync.ts";
 import {
 	detectBuiltinFieldConflicts,
 	planBuiltinFieldMerge,
 } from "./sync-merge.ts";
-import { applyFieldResolutions } from "./sync.ts";
 
 const baseTask: BacklogTask = {
 	id: "task-1",

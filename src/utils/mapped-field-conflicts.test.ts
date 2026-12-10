@@ -4,17 +4,17 @@ import type { JiraIssue } from "../integrations/jira.ts";
 import type { Snapshot } from "../state/types.ts";
 import type { FieldMapping, FieldMappingDirection } from "./field-mapping.ts";
 import {
-	type MappedFieldState,
 	detectMappedFieldConflicts,
 	formatMappedFieldsSection,
+	type MappedFieldState,
 	parseManualMappedValue,
 	planMappedFieldMerge,
 	recordSyncedSnapshots,
 	verifyFieldMappings,
 } from "./mapped-field-sync.ts";
 import {
-	type NormalizedPayload,
 	computeHash,
+	type NormalizedPayload,
 	normalizeBacklogTask,
 	normalizeJiraIssue,
 } from "./normalizer.ts";

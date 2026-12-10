@@ -20,7 +20,7 @@ import { cleanupDir, uniqueTestDir, writeJson } from "../../test/helpers/fs.ts";
 import { JiraClient, type JiraIssue } from "../integrations/jira.ts";
 import { FrontmatterStore } from "../state/frontmatter-store.ts";
 import { getTaskFilePath } from "../utils/frontmatter.ts";
-import { type NormalizedPayload, computeHash } from "../utils/normalizer.ts";
+import { computeHash, type NormalizedPayload } from "../utils/normalizer.ts";
 import { pull } from "./pull.ts";
 import { push } from "./push.ts";
 import { sync } from "./sync.ts";

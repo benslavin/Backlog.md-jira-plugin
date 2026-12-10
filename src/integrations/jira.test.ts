@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, mock } from "bun:test";
 import {
+	getJsonErrorText,
 	JiraClient,
 	type JiraClientOptions,
-	getJsonErrorText,
 } from "./jira.ts";
 import { DEFAULT_MCP_ATLASSIAN_IMAGE } from "./mcp-image.ts";
 

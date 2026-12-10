@@ -5,9 +5,9 @@ import { cleanupDir, uniqueTestDir, writeJson } from "../../test/helpers/fs.ts";
 import type { BacklogTask } from "../integrations/backlog.ts";
 import type { JiraIssue } from "../integrations/jira.ts";
 import {
-	type PullResult,
 	buildBacklogUpdates,
 	formatImportedLines,
+	type PullResult,
 	pull,
 } from "./pull.ts";
 import { buildJiraUpdates, push } from "./push.ts";

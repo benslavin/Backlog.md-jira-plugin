@@ -1,9 +1,9 @@
 import { describe, expect, it } from "bun:test";
 import type { BacklogTask as Task } from "../integrations/backlog.ts";
 import {
-	type TaskWithJira,
 	formatTaskWithJira,
 	generateDetailContentWithJira,
+	type TaskWithJira,
 } from "./display-adapter.ts";
 
 describe("PlainTextDisplayAdapter", () => {

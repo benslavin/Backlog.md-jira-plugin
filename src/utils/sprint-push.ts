@@ -1,14 +1,14 @@
-import type { JiraSprint } from "../integrations/jira-sprints.ts";
 import type { JiraClient, JiraIssue } from "../integrations/jira.ts";
+import type { JiraSprint } from "../integrations/jira-sprints.ts";
 import {
 	type Milestone,
 	MilestoneAdapter,
 } from "../integrations/milestones.ts";
 import { SprintRegistry } from "../state/sprint-registry.ts";
 import {
-	type SprintMapping,
 	getJiraFieldValue,
 	readTaskFrontmatter,
+	type SprintMapping,
 } from "./field-mapping.ts";
 import { logger } from "./logger.ts";
 import {

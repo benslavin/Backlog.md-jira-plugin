@@ -1,17 +1,17 @@
 import { describe, expect, it, mock } from "bun:test";
 import type { JiraIssue } from "../integrations/jira.ts";
 import {
-	type FieldMapping,
-	FieldValueError,
 	buildMappedFieldUpdates,
 	buildMappedJiraFields,
 	convertBacklogValue,
 	convertJiraValue,
+	type FieldMapping,
+	FieldValueError,
 } from "./field-mapping.ts";
 import {
-	MappedFieldPushError,
 	createIssueWithMappedFields,
 	formatMappedFieldFailures,
+	MappedFieldPushError,
 	payloadWithFailedFields,
 	updateIssueWithMappedFields,
 } from "./mapped-field-sync.ts";

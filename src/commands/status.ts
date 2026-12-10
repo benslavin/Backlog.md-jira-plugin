@@ -5,6 +5,7 @@ import { FrontmatterStore } from "../state/store.ts";
 import { formatIdPair } from "../utils/id-resolver.ts";
 import { getJiraClientOptions } from "../utils/jira-config.ts";
 import { logger } from "../utils/logger.ts";
+import type { NormalizedPayload } from "../utils/normalizer.ts";
 import {
 	backlogDescriptionForJira,
 	comparePayloads,
@@ -12,13 +13,12 @@ import {
 	normalizeBacklogTask,
 	normalizeJiraIssue,
 } from "../utils/normalizer.ts";
-import type { NormalizedPayload } from "../utils/normalizer.ts";
 import {
-	SPRINT_PAYLOAD_KEY,
 	loadSprintPayloadSource,
+	SPRINT_PAYLOAD_KEY,
 } from "../utils/sprint-payload.ts";
 import { countTasksPerSprint } from "../utils/sprint-report.ts";
-import { type SyncState, classifySyncState } from "../utils/sync-state.ts";
+import { classifySyncState, type SyncState } from "../utils/sync-state.ts";
 
 interface TaskStatus {
 	taskId: string;

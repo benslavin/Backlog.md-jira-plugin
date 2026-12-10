@@ -5,9 +5,9 @@ import { JiraClient, type JiraIssue } from "../integrations/jira.ts";
 import { FrontmatterStore } from "../state/store.ts";
 import { mapBacklogAssigneeToJira } from "../utils/assignee-mapping.ts";
 import {
+	buildMappedJiraFields,
 	type FieldMapping,
 	FieldMappingConfigError,
-	buildMappedJiraFields,
 	readTaskFrontmatter,
 	resolvePriorityMapping,
 	validateFieldMappings,
@@ -29,9 +29,9 @@ import {
 	recordPartialPush,
 } from "../utils/mapped-field-sync.ts";
 import {
-	type NormalizedPayload,
 	computeHash,
 	mergeDescriptionWithAc,
+	type NormalizedPayload,
 	normalizeBacklogTask,
 	normalizeJiraIssue,
 } from "../utils/normalizer.ts";

@@ -13,15 +13,15 @@ import {
 	mapJiraUserToBacklog,
 } from "../utils/assignee-mapping.ts";
 import {
-	type FieldMapping,
-	type MappedCliUpdates,
-	type SprintMapping,
 	buildMappedFieldUpdates,
+	type FieldMapping,
 	hasMappedFieldUpdates,
 	isCoreOverrideTarget,
 	loadFieldMappings,
 	loadSprintMapping,
+	type MappedCliUpdates,
 	readTaskFrontmatter,
+	type SprintMapping,
 } from "../utils/field-mapping.ts";
 import {
 	getTaskFilePath,
@@ -44,19 +44,19 @@ import {
 } from "../utils/normalizer.ts";
 import { getIssueParent } from "../utils/parent-payload.ts";
 import {
-	type ParentSyncContext,
 	createParentSyncContext,
 	orderByParent,
+	type ParentSyncContext,
 	parentNeedsPull,
 	pullTaskParent,
 } from "../utils/parent-sync.ts";
 import { mapJiraPriorityToBacklog } from "../utils/priority-mapping.ts";
 import {
-	type SprintPullContext,
 	applySprintPullScope,
 	createSprintPullContext,
 	pullTaskSprint,
 	refreshRegisteredSprints,
+	type SprintPullContext,
 	sprintNeedsPull,
 } from "../utils/sprint-pull.ts";
 import { mapJiraStatusToBacklog } from "../utils/status-mapping.ts";

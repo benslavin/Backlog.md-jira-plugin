@@ -3,12 +3,12 @@ import type { JiraClient, JiraIssue } from "../integrations/jira.ts";
 import type { FieldMapping } from "../utils/field-mapping.ts";
 import { logger } from "../utils/logger.ts";
 import {
-	type MappedFieldState,
 	getOverriddenCoreFields,
+	type MappedFieldState,
 } from "../utils/mapped-field-sync.ts";
 import {
-	type NormalizedPayload,
 	mergeDescriptionWithAc,
+	type NormalizedPayload,
 	stripAcceptanceCriteriaFromDescription,
 } from "../utils/normalizer.ts";
 import { buildBacklogUpdates } from "./pull.ts";

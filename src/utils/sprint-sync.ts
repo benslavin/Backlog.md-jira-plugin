@@ -1,24 +1,24 @@
 import type { BacklogClient } from "../integrations/backlog.ts";
-import { parseSprintFieldValue } from "../integrations/jira-sprints.ts";
 import type { JiraClient, JiraIssue } from "../integrations/jira.ts";
+import { parseSprintFieldValue } from "../integrations/jira-sprints.ts";
 import { MilestoneAdapter } from "../integrations/milestones.ts";
 import { SprintRegistry } from "../state/sprint-registry.ts";
-import { type SprintMapping, getJiraFieldValue } from "./field-mapping.ts";
+import { getJiraFieldValue, type SprintMapping } from "./field-mapping.ts";
 import type {
 	MappedFieldFailure,
 	MappedFieldState,
 } from "./mapped-field-sync.ts";
 import { SPRINT_CONFLICT_FIELD, SPRINT_PAYLOAD_KEY } from "./sprint-payload.ts";
 import {
-	type SprintPullContext,
 	createSprintPullContext,
 	pullTaskSprint,
+	type SprintPullContext,
 	selectDisplayedSprint,
 } from "./sprint-pull.ts";
 import {
-	type SprintPushContext,
 	createSprintPushContext,
 	pushTaskSprint,
+	type SprintPushContext,
 } from "./sprint-push.ts";
 
 /**

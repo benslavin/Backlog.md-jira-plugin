@@ -2,25 +2,25 @@ import type { BacklogClient, BacklogTask } from "../integrations/backlog.ts";
 import type { JiraClient, JiraIssue } from "../integrations/jira.ts";
 import type { FrontmatterStore } from "../state/store.ts";
 import {
-	type FieldMapping,
-	type MappedJiraFieldUpdates,
-	type MappedValue,
-	type SprintMapping,
 	buildBacklogValueUpdates,
 	buildJiraValueUpdates,
 	canonicalMappedValue,
 	coerceForTarget,
+	type FieldMapping,
 	getBacklogTargetValue,
 	getMappedJiraValue,
 	isCoreOverrideTarget,
 	isMcpReturnedField,
+	type MappedJiraFieldUpdates,
+	type MappedValue,
+	type SprintMapping,
 	withoutBuiltInMappings,
 } from "./field-mapping.ts";
 import { getTaskFilePath, updateFrontmatterFields } from "./frontmatter.ts";
 import { logger } from "./logger.ts";
 import {
-	type NormalizedPayload,
 	computeHash,
+	type NormalizedPayload,
 	normalizeBacklogTask,
 	normalizeJiraIssue,
 } from "./normalizer.ts";

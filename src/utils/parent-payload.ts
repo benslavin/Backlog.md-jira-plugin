@@ -1,8 +1,8 @@
+import type { JiraIssue } from "../integrations/jira.ts";
 import {
 	type JiraParentRef,
 	parseIssueParent,
 } from "../integrations/jira-hierarchy.ts";
-import type { JiraIssue } from "../integrations/jira.ts";
 import { loadHierarchyConfig } from "./hierarchy-config.ts";
 import { normalizeTaskId } from "./task-links.ts";
 import { linkedJiraKey } from "./task-parents.ts";

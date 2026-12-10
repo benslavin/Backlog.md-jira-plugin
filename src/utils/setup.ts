@@ -1,22 +1,22 @@
 import { spawnSync } from "node:child_process";
 import { addFieldMapping } from "../commands/map-fields.ts";
-import { SPRINT_FIELD_SCHEMA } from "../integrations/jira-sprints.ts";
 import type { JiraIssue, JiraTransition } from "../integrations/jira.ts";
+import { SPRINT_FIELD_SCHEMA } from "../integrations/jira-sprints.ts";
 import {
-	type RawConfig,
 	createDefaultConfig,
 	getSection,
+	type RawConfig,
 	setSectionValues,
 } from "./config-file.ts";
 import {
 	FIELD_MAPPING_TYPES,
-	FRONTMATTER_PREFIX,
 	type FieldMappingDirection,
 	type FieldMappingType,
-	SPRINT_MAPPING_TYPE,
-	type SprintPullScope,
+	FRONTMATTER_PREFIX,
 	getJiraFieldValue,
 	isMcpReturnedField,
+	SPRINT_MAPPING_TYPE,
+	type SprintPullScope,
 	suggestTypeForSchema,
 	validateBacklogTarget,
 } from "./field-mapping.ts";
