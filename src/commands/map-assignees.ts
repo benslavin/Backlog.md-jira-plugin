@@ -4,7 +4,7 @@ import { stdin as input, stdout as output } from "node:process";
 import * as readline from "node:readline/promises";
 import chalk from "chalk";
 import type { Command } from "commander";
-import { JiraClient } from "../integrations/jira.ts";
+import { JiraClient, type JiraUserMatch } from "../integrations/jira.ts";
 import { getAssigneeMappingDescription } from "../utils/assignee-mapping.ts";
 import { getJiraClientOptions } from "../utils/jira-config.ts";
 import { logger } from "../utils/logger.ts";
@@ -196,6 +196,78 @@ async function promoteMapping(backlogUser: string): Promise<void> {
 }
 
 /**
+ * jira.projectKey from .backlog-jira/config.json, or undefined when unset
+ */
+function readProjectKey(cwd = process.cwd()): string | undefined {
+	const configPath = join(cwd, ".backlog-jira", "config.json");
+	if (!existsSync(configPath)) return undefined;
+	try {
+		const config = JSON.parse(readFileSync(configPath, "utf-8"));
+		const projectKey = config?.jira?.projectKey;
+		return typeof projectKey === "string" && projectKey.trim() !== ""
+			? projectKey.trim()
+			: undefined;
+	} catch {
+		return undefined;
+	}
+}
+
+export type JiraUserSearchOutcome =
+	| { ok: true; users: JiraUserMatch[] }
+	| { ok: false; message: string };
+
+/**
+ * Search the Jira users assignable in the configured project. A missing
+ * project key, no match and a failed search come back as a message to show
+ * instead of an error.
+ */
+export async function findJiraUsersForMapping(
+	jira: Pick<JiraClient, "searchAssignableUsers">,
+	query: string,
+	projectKey: string | undefined,
+): Promise<JiraUserSearchOutcome> {
+	if (!projectKey) {
+		return {
+			ok: false,
+			message:
+				"Cannot search Jira users: jira.projectKey is not set in .backlog-jira/config.json (set it with: backlog-jira configure --step project)",
+		};
+	}
+	let users: JiraUserMatch[];
+	try {
+		users = await jira.searchAssignableUsers(query, projectKey);
+	} catch (error) {
+		const reason = error instanceof Error ? error.message : String(error);
+		logger.warn({ error, query, projectKey }, "Jira user search failed");
+		return {
+			ok: false,
+			message: `Could not search Jira users assignable in project ${projectKey}: ${reason}\nCheck that the project exists and that your Jira account can browse it and assign its issues.`,
+		};
+	}
+	if (users.length === 0) {
+		return {
+			ok: false,
+			message: `No Jira users assignable in project ${projectKey} match "${query}". Try part of their name or email, or check that they can be assigned issues in ${projectKey}.`,
+		};
+	}
+	return { ok: true, users };
+}
+
+/**
+ * The identifier an assignee mapping stores for a Jira user: email, else the
+ * Cloud account ID, else the Server/DC username or key
+ */
+export function jiraUserIdentifier(user: JiraUserMatch): string {
+	return (
+		user.emailAddress ??
+		user.accountId ??
+		user.name ??
+		user.key ??
+		user.displayName
+	);
+}
+
+/**
  * Interactive mapping wizard
  */
 async function interactiveMapping(): Promise<void> {
@@ -221,17 +293,20 @@ async function interactiveMapping(): Promise<void> {
 			? backlogUser.substring(1)
 			: backlogUser;
 
+		const projectKey = readProjectKey();
 		console.log(
-			chalk.gray("\nSearching for Jira users (this may take a moment)...\n"),
+			chalk.gray(
+				`\nSearching for Jira users assignable in ${projectKey || "the project"} (this may take a moment)...\n`,
+			),
 		);
 
-		// Search for Jira users by name
-		const users = await jira.searchUsers(cleanBacklogUser);
-
-		if (users.length === 0) {
-			console.log(
-				chalk.yellow(`No Jira users found matching "${cleanBacklogUser}"`),
-			);
+		const outcome = await findJiraUsersForMapping(
+			jira,
+			cleanBacklogUser,
+			projectKey,
+		);
+		if (!outcome.ok) {
+			console.log(chalk.yellow(outcome.message));
 			console.log(chalk.gray("\nYou can add the mapping manually with:"));
 			console.log(
 				chalk.cyan(
@@ -240,12 +315,13 @@ async function interactiveMapping(): Promise<void> {
 			);
 			return;
 		}
+		const users = outcome.users;
 
 		// Show candidates
 		console.log(chalk.bold("Found Jira users:\n"));
 		users.forEach((user, idx) => {
 			console.log(
-				`[${idx + 1}] ${user.displayName} (${user.emailAddress || user.accountId})`,
+				`[${idx + 1}] ${user.displayName} (${user.emailAddress ?? user.accountId ?? user.name ?? user.key})`,
 			);
 		});
 		console.log("[0] Cancel");
@@ -264,7 +340,7 @@ async function interactiveMapping(): Promise<void> {
 		}
 
 		const selectedUser = users[idx - 1];
-		const jiraUserId = selectedUser.emailAddress || selectedUser.accountId;
+		const jiraUserId = jiraUserIdentifier(selectedUser);
 
 		// Add mapping
 		await addMapping(cleanBacklogUser, jiraUserId, { force: false });

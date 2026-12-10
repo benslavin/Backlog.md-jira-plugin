@@ -3,6 +3,7 @@ import {
 	getJsonErrorText,
 	JiraClient,
 	type JiraClientOptions,
+	toJiraUserMatch,
 } from "./jira.ts";
 import { DEFAULT_MCP_ATLASSIAN_IMAGE } from "./mcp-image.ts";
 
@@ -123,6 +124,105 @@ describe("JiraClient", () => {
 					labels: ["backend", "api"],
 				}),
 			});
+		});
+	});
+
+	describe("searchAssignableUsers", () => {
+		// MCP Atlassian 0.24.10 answers through the real callMcpTool path, so a
+		// fake MCP client returns the tool's text content
+		function clientAnswering(text: string) {
+			const client = new JiraClient();
+			const callTool = mock(async () => ({
+				content: [{ type: "text", text }],
+			}));
+			(client as unknown as { ensureConnected: unknown }).ensureConnected =
+				mock(async () => ({ callTool }));
+			return { client, callTool };
+		}
+
+		it("calls jira_search_assignable_users scoped to the project", async () => {
+			const { client, callTool } = clientAnswering(
+				JSON.stringify({ success: true, count: 0, users: [] }),
+			);
+			await client.searchAssignableUsers("jane", "PROJ");
+			expect(callTool).toHaveBeenCalledWith({
+				name: "jira_search_assignable_users",
+				arguments: { query: "jane", project_key: "PROJ", limit: 20 },
+			});
+		});
+
+		it("maps Cloud users to account IDs", async () => {
+			const { client } = clientAnswering(
+				JSON.stringify({
+					success: true,
+					count: 1,
+					users: [
+						{
+							account_id: "557058:abc-123",
+							display_name: "Jane Doe",
+							name: "Jane Doe",
+							email: "jane@example.com",
+							avatar_url: null,
+						},
+					],
+				}),
+			);
+			expect(await client.searchAssignableUsers("jane", "PROJ")).toEqual([
+				{
+					displayName: "Jane Doe",
+					emailAddress: "jane@example.com",
+					accountId: "557058:abc-123",
+				},
+			]);
+		});
+
+		it("maps Server/DC users to their username and key", async () => {
+			const { client } = clientAnswering(
+				JSON.stringify({
+					success: true,
+					count: 1,
+					users: [
+						{
+							account_id: null,
+							display_name: "John Smith",
+							name: "jsmith",
+							email: null,
+							avatar_url: null,
+							key: "JIRAUSER10100",
+						},
+					],
+				}),
+			);
+			expect(await client.searchAssignableUsers("smith", "PROJ")).toEqual([
+				{ displayName: "John Smith", name: "jsmith", key: "JIRAUSER10100" },
+			]);
+		});
+
+		it("returns no users when nothing matches", async () => {
+			const { client } = clientAnswering(
+				JSON.stringify({ success: true, count: 0, users: [] }),
+			);
+			expect(await client.searchAssignableUsers("nobody", "PROJ")).toEqual([]);
+		});
+
+		it("throws the tool's error", async () => {
+			const { client } = clientAnswering(
+				JSON.stringify({
+					success: false,
+					error: "Authentication/Permission Error: 403 Forbidden",
+					query: "jane",
+				}),
+			);
+			await expect(
+				client.searchAssignableUsers("jane", "NOPE"),
+			).rejects.toThrow(
+				"MCP tool jira_search_assignable_users failed: Authentication/Permission Error: 403 Forbidden",
+			);
+		});
+
+		it("skips entries that name nobody", () => {
+			expect(toJiraUserMatch(null)).toBeNull();
+			expect(toJiraUserMatch({ display_name: "Unassigned" })).toBeNull();
 		});
 	});
 

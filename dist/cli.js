@@ -26866,6 +26866,33 @@ function isParentClearRefusal(error) {
   const message = error instanceof Error ? error.message : String(error);
   return /clearing an issue's parent[\s\S]*supported only on Jira Cloud/i.test(message);
 }
+function optionalString(value) {
+  return typeof value === "string" && value.trim() !== "" ? value : undefined;
+}
+function toJiraUserMatch(raw) {
+  if (!raw || typeof raw !== "object")
+    return null;
+  const user = raw;
+  const accountId = optionalString(user.account_id);
+  const displayName = optionalString(user.display_name);
+  const name = accountId ? undefined : optionalString(user.name);
+  const key = optionalString(user.key);
+  if (!accountId && !name && !key)
+    return null;
+  const match = {
+    displayName: displayName ?? name ?? key ?? accountId ?? ""
+  };
+  const emailAddress = optionalString(user.email);
+  if (emailAddress)
+    match.emailAddress = emailAddress;
+  if (accountId)
+    match.accountId = accountId;
+  if (name)
+    match.name = name;
+  if (key)
+    match.key = key;
+  return match;
+}
 
 class JiraClient {
   client = null;
@@ -27827,47 +27854,16 @@ Original error: ${message}`);
       throw error;
     }
   }
-  async searchUsers(query) {
-    try {
-      const cql = `user.fullname ~ "${query.replace(/"/g, "\\\"")}"`;
-      const result = await this.callMcpTool("jira_search_user", {
-        query: cql,
-        limit: 10
-      });
-      logger.debug({ query, count: result.results.length }, "Searched Jira users");
-      return result.results.map((r) => r.user);
-    } catch (error) {
-      logger.error({ error, query }, "Failed to search Jira users");
-      throw error;
-    }
-  }
-  async resolveUserToAccountId(userIdentifier) {
-    try {
-      if (/^[0-9a-f]{24}$/.test(userIdentifier) || /^[0-9]{5,}:[a-f0-9-]+$/.test(userIdentifier)) {
-        logger.debug({ userIdentifier }, "User identifier appears to be an account ID already");
-        return userIdentifier;
-      }
-      const users = await this.searchUsers(userIdentifier);
-      if (users.length === 0) {
-        logger.warn({ userIdentifier }, "No Jira user found matching identifier");
-        return null;
-      }
-      const exactMatch = users.find((u) => u.displayName === userIdentifier || u.emailAddress === userIdentifier);
-      if (exactMatch) {
-        logger.debug({ userIdentifier, accountId: exactMatch.accountId }, "Resolved user identifier to account ID (exact match)");
-        return exactMatch.accountId;
-      }
-      const firstMatch = users[0];
-      logger.debug({
-        userIdentifier,
-        accountId: firstMatch.accountId,
-        displayName: firstMatch.displayName
-      }, "Resolved user identifier to account ID (first match)");
-      return firstMatch.accountId;
-    } catch (error) {
-      logger.error({ error, userIdentifier }, "Failed to resolve user to account ID");
-      return null;
-    }
+  async searchAssignableUsers(query, projectKey, limit = 20) {
+    const result = await this.callMcpTool("jira_search_assignable_users", {
+      query,
+      project_key: projectKey,
+      limit
+    });
+    const users = Array.isArray(result?.users) ? result.users : [];
+    const matches = users.map(toJiraUserMatch).filter((user) => user !== null);
+    logger.debug({ query, projectKey, count: matches.length }, "Searched assignable Jira users");
+    return matches;
   }
   async createIssue(projectKey, issueType, summary, options) {
     try {
@@ -33760,6 +33756,48 @@ async function promoteMapping(backlogUser) {
   console.log(source_default.green(`✓ Promoted auto-discovered mapping to explicit: @${cleanBacklogUser} → ${autoMapping}`));
   logger.info({ backlogUser: cleanBacklogUser, jiraUser: autoMapping }, "Promoted auto-discovered mapping to explicit");
 }
+function readProjectKey(cwd = process.cwd()) {
+  const configPath = join17(cwd, ".backlog-jira", "config.json");
+  if (!existsSync16(configPath))
+    return;
+  try {
+    const config = JSON.parse(readFileSync17(configPath, "utf-8"));
+    const projectKey = config?.jira?.projectKey;
+    return typeof projectKey === "string" && projectKey.trim() !== "" ? projectKey.trim() : undefined;
+  } catch {
+    return;
+  }
+}
+async function findJiraUsersForMapping(jira, query, projectKey) {
+  if (!projectKey) {
+    return {
+      ok: false,
+      message: "Cannot search Jira users: jira.projectKey is not set in .backlog-jira/config.json (set it with: backlog-jira configure --step project)"
+    };
+  }
+  let users;
+  try {
+    users = await jira.searchAssignableUsers(query, projectKey);
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : String(error);
+    logger.warn({ error, query, projectKey }, "Jira user search failed");
+    return {
+      ok: false,
+      message: `Could not search Jira users assignable in project ${projectKey}: ${reason}
+Check that the project exists and that your Jira account can browse it and assign its issues.`
+    };
+  }
+  if (users.length === 0) {
+    return {
+      ok: false,
+      message: `No Jira users assignable in project ${projectKey} match "${query}". Try part of their name or email, or check that they can be assigned issues in ${projectKey}.`
+    };
+  }
+  return { ok: true, users };
+}
+function jiraUserIdentifier(user) {
+  return user.emailAddress ?? user.accountId ?? user.name ?? user.key ?? user.displayName;
+}
 async function interactiveMapping() {
   const rl = readline2.createInterface({ input: input2, output: output2 });
   const jira = new JiraClient(getJiraClientOptions());
@@ -33775,21 +33813,23 @@ async function interactiveMapping() {
       return;
     }
     const cleanBacklogUser = backlogUser.startsWith("@") ? backlogUser.substring(1) : backlogUser;
+    const projectKey = readProjectKey();
     console.log(source_default.gray(`
-Searching for Jira users (this may take a moment)...
+Searching for Jira users assignable in ${projectKey || "the project"} (this may take a moment)...
 `));
-    const users = await jira.searchUsers(cleanBacklogUser);
-    if (users.length === 0) {
-      console.log(source_default.yellow(`No Jira users found matching "${cleanBacklogUser}"`));
+    const outcome = await findJiraUsersForMapping(jira, cleanBacklogUser, projectKey);
+    if (!outcome.ok) {
+      console.log(source_default.yellow(outcome.message));
       console.log(source_default.gray(`
 You can add the mapping manually with:`));
       console.log(source_default.cyan(`  backlog-jira map-assignees add @${cleanBacklogUser} <jira-user-id>`));
       return;
     }
+    const users = outcome.users;
     console.log(source_default.bold(`Found Jira users:
 `));
     users.forEach((user, idx) => {
-      console.log(`[${idx + 1}] ${user.displayName} (${user.emailAddress || user.accountId})`);
+      console.log(`[${idx + 1}] ${user.displayName} (${user.emailAddress ?? user.accountId ?? user.name ?? user.key})`);
     });
     console.log("[0] Cancel");
     const choice = await rl.question(`
@@ -33804,7 +33844,7 @@ Select user number: `);
       return;
     }
     const selectedUser = users[idx - 1];
-    const jiraUserId = selectedUser.emailAddress || selectedUser.accountId;
+    const jiraUserId = jiraUserIdentifier(selectedUser);
     await addMapping(cleanBacklogUser, jiraUserId, { force: false });
   } catch (error) {
     logger.error({ error }, "Interactive mapping failed");

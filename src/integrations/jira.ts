@@ -85,6 +85,47 @@ export interface JiraTransition {
 }
 
 /**
+ * A Jira user found by searchAssignableUsers. Cloud users carry an account
+ * ID; Server/DC users carry a username (`name`) and key instead.
+ */
+export interface JiraUserMatch {
+	displayName: string;
+	emailAddress?: string;
+	accountId?: string;
+	name?: string;
+	key?: string;
+}
+
+function optionalString(value: unknown): string | undefined {
+	return typeof value === "string" && value.trim() !== "" ? value : undefined;
+}
+
+/**
+ * A user of MCP Atlassian's simplified user dict (account_id, display_name,
+ * name, email, key), or null when it names nobody. `name` falls back to the
+ * display name when Jira sends no username (Cloud), so it is kept only for
+ * users without an account ID.
+ */
+export function toJiraUserMatch(raw: unknown): JiraUserMatch | null {
+	if (!raw || typeof raw !== "object") return null;
+	const user = raw as Record<string, unknown>;
+	const accountId = optionalString(user.account_id);
+	const displayName = optionalString(user.display_name);
+	const name = accountId ? undefined : optionalString(user.name);
+	const key = optionalString(user.key);
+	if (!accountId && !name && !key) return null;
+	const match: JiraUserMatch = {
+		displayName: displayName ?? name ?? key ?? accountId ?? "",
+	};
+	const emailAddress = optionalString(user.email);
+	if (emailAddress) match.emailAddress = emailAddress;
+	if (accountId) match.accountId = accountId;
+	if (name) match.name = name;
+	if (key) match.key = key;
+	return match;
+}
+
+/**
  * JiraClient wraps MCP Atlassian tools for Jira operations
  */
 export interface JiraClientOptions {
@@ -1703,103 +1744,30 @@ export class JiraClient {
 	}
 
 	/**
-	 * Search for Jira users by name or email
+	 * Search the Jira users who can be assigned issues in a project, by display
+	 * name, username or email fragment (MCP Atlassian's
+	 * jira_search_assignable_users). Jira Cloud identifies users by account ID;
+	 * Server/DC by username (`name`) and key, with no account ID.
 	 */
-	async searchUsers(query: string): Promise<
-		Array<{
-			displayName: string;
-			emailAddress?: string;
-			accountId: string;
-		}>
-	> {
-		try {
-			// Use jira_search_user MCP tool with CQL query
-			const cql = `user.fullname ~ "${query.replace(/"/g, '\\"')}"`;
-			const result = (await this.callMcpTool("jira_search_user", {
-				query: cql,
-				limit: 10,
-			})) as {
-				results: Array<{
-					user: {
-						displayName: string;
-						emailAddress?: string;
-						accountId: string;
-					};
-				}>;
-			};
-
-			logger.debug(
-				{ query, count: result.results.length },
-				"Searched Jira users",
-			);
-			return result.results.map((r) => r.user);
-		} catch (error) {
-			logger.error({ error, query }, "Failed to search Jira users");
-			throw error;
-		}
-	}
-
-	/**
-	 * Resolve a user identifier (displayName, email, or accountId) to a Jira account ID
-	 * This handles cases where the mapping config stores displayNames or emails instead of account IDs
-	 */
-	async resolveUserToAccountId(userIdentifier: string): Promise<string | null> {
-		try {
-			// If it looks like an account ID already (format: 557058:xxx or 5-digit string), return it
-			if (
-				/^[0-9a-f]{24}$/.test(userIdentifier) ||
-				/^[0-9]{5,}:[a-f0-9-]+$/.test(userIdentifier)
-			) {
-				logger.debug(
-					{ userIdentifier },
-					"User identifier appears to be an account ID already",
-				);
-				return userIdentifier;
-			}
-
-			// Try to search for the user
-			const users = await this.searchUsers(userIdentifier);
-
-			if (users.length === 0) {
-				logger.warn(
-					{ userIdentifier },
-					"No Jira user found matching identifier",
-				);
-				return null;
-			}
-
-			// If we get an exact match by displayName or email, use that
-			const exactMatch = users.find(
-				(u) =>
-					u.displayName === userIdentifier || u.emailAddress === userIdentifier,
-			);
-
-			if (exactMatch) {
-				logger.debug(
-					{ userIdentifier, accountId: exactMatch.accountId },
-					"Resolved user identifier to account ID (exact match)",
-				);
-				return exactMatch.accountId;
-			}
-
-			// Otherwise, take the first result (fuzzy match)
-			const firstMatch = users[0];
-			logger.debug(
-				{
-					userIdentifier,
-					accountId: firstMatch.accountId,
-					displayName: firstMatch.displayName,
-				},
-				"Resolved user identifier to account ID (first match)",
-			);
-			return firstMatch.accountId;
-		} catch (error) {
-			logger.error(
-				{ error, userIdentifier },
-				"Failed to resolve user to account ID",
-			);
-			return null;
-		}
+	async searchAssignableUsers(
+		query: string,
+		projectKey: string,
+		limit = 20,
+	): Promise<JiraUserMatch[]> {
+		const result = (await this.callMcpTool("jira_search_assignable_users", {
+			query,
+			project_key: projectKey,
+			limit,
+		})) as { users?: unknown } | null;
+		const users = Array.isArray(result?.users) ? result.users : [];
+		const matches = users
+			.map(toJiraUserMatch)
+			.filter((user): user is JiraUserMatch => user !== null);
+		logger.debug(
+			{ query, projectKey, count: matches.length },
+			"Searched assignable Jira users",
+		);
+		return matches;
 	}
 
 	/**
