@@ -11,6 +11,13 @@ export interface Snapshot {
 	hash: string;
 	payload: string;
 	updatedAt: string;
+	/**
+	 * The Jira reader in use when the snapshot was written (JIRA_READER).
+	 * Absent from snapshots written before 0.4.1, which are read as written
+	 * by an older reader. Optional, so older plugin versions, which read only
+	 * hash and payload, still read snapshots that carry it.
+	 */
+	reader?: string;
 }
 
 export interface SyncState {

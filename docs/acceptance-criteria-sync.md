@@ -66,6 +66,8 @@ On Jira Cloud, `adf_to_text` also joins every block with a single newline, so th
 
 Criteria are matched by text with whitespace collapsed and without a trailing `-` (so `Done one -` matches `Done one`). Against Jira Cloud text, inline code and bold markers and link targets are ignored too, as that text cannot carry them.
 
+To decide whether Jira changed its criteria (or its description) since the last sync, they are compared with the Jira snapshot by their words: bold and italic markers of any count (`**Label*` and `****Label**` alike), `{{code}}` against `` `code` ``, table cell padding, list markers and indentation, and blank lines are ignored, while `_` inside a word (`snake_case`) is kept. A criterion MCP Atlassian only reads back in another formatting, as after an upgrade of the pinned release, is therefore not pulled, and when Jira does add, remove or edit a criterion, the criteria it still holds keep the task's text. The comparison only decides: criteria written to the task are Jira's text, and `pull --force` writes Jira's text whatever the formatting. Criteria edited in Backlog are compared exactly, so a formatting-only edit is still pushed.
+
 ### Bidirectional Sync
 
 The sync command uses the same logic as push/pull depending on which side changed:

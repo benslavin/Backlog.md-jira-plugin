@@ -2,6 +2,15 @@
 export const TESTED_MCP_ATLASSIAN_VERSION = "0.24.10";
 
 /**
+ * The reader recorded in each snapshot (Snapshot.reader): how Jira content
+ * was read back into the payload the snapshot holds. Derived from the
+ * pinned release, so it changes whenever the pin does. Snapshots without a
+ * reader were written by plugin versions before 0.4.1, which ran an older
+ * reader (MCP Atlassian 0.23.1 or earlier, from the :latest tag).
+ */
+export const JIRA_READER = `mcp-atlassian ${TESTED_MCP_ATLASSIAN_VERSION}`;
+
+/**
  * Docker image every command starts by default: the tested release, pinned by
  * digest so the version in use no longer depends on each machine's Docker
  * cache. Override it with `mcp.dockerImage` in .backlog-jira/config.json.

@@ -95,6 +95,11 @@ export interface PushResult {
 	 * were stale: snapshots refreshed (not under --dry-run), nothing pushed
 	 */
 	rebaselined: string[];
+	/**
+	 * Rebaselined tasks whose Jira side was only read differently, by a
+	 * reader other than the one that wrote its snapshot (see JIRA_READER)
+	 */
+	readerRebaselined: string[];
 }
 
 /**
@@ -148,6 +153,7 @@ export async function push(options: PushOptions = {}): Promise<PushResult> {
 		failed: [],
 		skipped: [],
 		rebaselined: [],
+		readerRebaselined: [],
 	};
 
 	try {
@@ -198,8 +204,11 @@ export async function push(options: PushOptions = {}): Promise<PushResult> {
 						dryRun: options.dryRun || false,
 					});
 
-					if (outcome === "rebaselined") {
+					if (outcome === "rebaselined" || outcome === "reader-rebaselined") {
 						result.rebaselined.push(taskId);
+						if (outcome === "reader-rebaselined") {
+							result.readerRebaselined.push(taskId);
+						}
 					} else {
 						result.pushed.push(taskId);
 						logger.info({ taskId }, "Successfully pushed task");
@@ -318,7 +327,7 @@ async function pushTask(
 		force: boolean;
 		dryRun: boolean;
 	},
-): Promise<"pushed" | "rebaselined"> {
+): Promise<"pushed" | "rebaselined" | "reader-rebaselined"> {
 	const {
 		store,
 		backlog,
@@ -374,8 +383,13 @@ async function pushTask(
 						jira: jiraPayload,
 					});
 				}
-				logger.info({ taskId }, "Matching content; snapshots refreshed");
-				return "rebaselined";
+				logger.info(
+					{ taskId, jiraReread: state.jiraReread },
+					"Matching content; snapshots refreshed",
+				);
+				return state.jiraReread === "reader"
+					? "reader-rebaselined"
+					: "rebaselined";
 			}
 		}
 

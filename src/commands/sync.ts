@@ -88,6 +88,11 @@ export interface SyncResult {
 	 * were stale: snapshots refreshed (not under --dry-run), nothing synced
 	 */
 	rebaselined: string[];
+	/**
+	 * Rebaselined tasks whose Jira side was only read differently, by a
+	 * reader other than the one that wrote its snapshot (see JIRA_READER)
+	 */
+	readerRebaselined: string[];
 	// Optional user-facing hints to display (e.g., proxy login guidance)
 	hints?: string[];
 	/** Problems that did not fail a task (e.g. sprint milestone updates) */
@@ -194,6 +199,7 @@ export async function sync(options: SyncOptions = {}): Promise<SyncResult> {
 		failed: [],
 		skipped: [],
 		rebaselined: [],
+		readerRebaselined: [],
 		hints: [],
 		warnings: [],
 	};
@@ -244,6 +250,7 @@ export async function sync(options: SyncOptions = {}): Promise<SyncResult> {
 						});
 					} else if (outcome.reason === REBASELINED) {
 						result.rebaselined.push(taskId);
+						if (outcome.reader) result.readerRebaselined.push(taskId);
 					} else {
 						result.skipped.push(taskId);
 					}
@@ -352,7 +359,7 @@ async function syncTask(
 ): Promise<
 	| { type: "synced"; direction: "push" | "pull" | "none" }
 	| { type: "conflict"; resolution: string }
-	| { type: "skipped"; reason: string }
+	| { type: "skipped"; reason: string; reader?: boolean }
 > {
 	const {
 		store,
@@ -426,8 +433,12 @@ async function syncTask(
 						jira: jiraPayload,
 					});
 				}
-				logger.info({ taskId }, REBASELINED);
-				return { type: "skipped", reason: REBASELINED };
+				logger.info({ taskId, jiraReread: state.jiraReread }, REBASELINED);
+				return {
+					type: "skipped",
+					reason: REBASELINED,
+					reader: state.jiraReread === "reader",
+				};
 			}
 			logger.info({ taskId }, "Already in sync");
 			return { type: "skipped", reason: "Already in sync" };
@@ -603,12 +614,14 @@ async function resolveConflict(
 
 		case "prefer-jira":
 			// Pull Jira changes to Backlog (pull honours mapping direction:
-			// push-only mapped fields are left as they are)
+			// push-only mapped fields are left as they are). Only fields changed
+			// on either side are written: one Jira merely reads back in another
+			// formatting keeps the task's text
 			if (!dryRun) {
 				assertSucceeded(
 					await pull({
 						taskIds: [conflict.taskId],
-						force: true,
+						preferJira: true,
 						sprintContext: sprints?.pull ?? null,
 						parentContext: parents,
 						jira,

@@ -11,6 +11,7 @@ import {
 	mergeDescriptionWithAc,
 	type NormalizedPayload,
 	sameCriteria,
+	sameDescriptionWords,
 	stripAcceptanceCriteriaFromDescription,
 } from "../utils/normalizer.ts";
 import { buildBacklogUpdates } from "./pull.ts";
@@ -79,23 +80,48 @@ function comparable(
 	}
 }
 
+/**
+ * Whether each side changed a field since its snapshot, and whether the
+ * sides differ. The Jira side's description and criteria are compared with
+ * its snapshot by their words (see descriptionKey): Jira reading them back
+ * in another formatting is not a Jira change. Across the sides they are
+ * compared by their words too, unless the task changed them: a formatting
+ * edit in the task is still pushed.
+ */
 function sideChanges(state: MappedFieldState, field: BuiltinField) {
+	const { current, base } = state;
 	if (field === "acceptanceCriteria") {
 		// By text, and by tick only where both payloads know their ticks: a
 		// tick Jira's text cannot carry is not a change or a difference
-		const { current, base } = state;
+		const backlogChanged =
+			!base.backlog || !sameCriteria(current.backlog, base.backlog);
 		return {
-			backlogChanged:
-				!base.backlog || !sameCriteria(current.backlog, base.backlog),
-			jiraChanged: !base.jira || !sameCriteria(current.jira, base.jira),
-			differ: criteriaDiffer(current.backlog, current.jira, base.backlog),
+			backlogChanged,
+			jiraChanged:
+				!base.jira || !sameCriteria(current.jira, base.jira, "words"),
+			differ: criteriaDiffer(
+				current.backlog,
+				current.jira,
+				base.backlog,
+				backlogChanged ? "exact" : "words",
+			),
 		};
 	}
-	const backlogNow = comparable(state.current.backlog, field);
-	const jiraNow = comparable(state.current.jira, field);
+	const backlogNow = comparable(current.backlog, field);
+	const jiraNow = comparable(current.jira, field);
+	const backlogChanged = backlogNow !== comparable(base.backlog, field);
+	if (field === "description") {
+		return {
+			backlogChanged,
+			jiraChanged: !sameDescriptionWords(jiraNow, comparable(base.jira, field)),
+			differ: backlogChanged
+				? backlogNow !== jiraNow
+				: !sameDescriptionWords(backlogNow, jiraNow),
+		};
+	}
 	return {
-		backlogChanged: backlogNow !== comparable(state.base.backlog, field),
-		jiraChanged: jiraNow !== comparable(state.base.jira, field),
+		backlogChanged,
+		jiraChanged: jiraNow !== comparable(base.jira, field),
 		differ: backlogNow !== jiraNow,
 	};
 }
@@ -257,11 +283,13 @@ export async function applyBuiltinFieldMerge(
 	const fromJira: Record<string, unknown> =
 		pulled.length > 0
 			? {
+					// The plan chose these fields: Jira's text is written as it is
 					...buildBacklogUpdates(
 						issue,
 						context.task,
 						projectKey,
 						fieldMappings,
+						{ formatting: "exact" },
 					),
 				}
 			: {};

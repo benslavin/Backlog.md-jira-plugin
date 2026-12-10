@@ -227,6 +227,8 @@ When conflicts occur (both sides modified), the plugin will:
 
 A task whose Backlog and Jira content already match is not a conflict, even if both sides changed: its snapshots are refreshed without writing anything, and the summary counts it as \`Rebaselined\`.
 
+Jira descriptions and criteria are compared by their words, not their formatting: an issue MCP Atlassian only reads back differently (\`|a|b|\`, \`{{code}}\`, extra \`*\`, list spacing), as after an upgrade, is rebaselined rather than pulled, and a task edited locally is pushed rather than reported as a conflict. A pull writes only the fields Jira changed. A formatting-only edit made in the task is still pushed.
+
 Configure via:
 \`\`\`bash
 backlog-jira configure --step conflict                                  # interactive

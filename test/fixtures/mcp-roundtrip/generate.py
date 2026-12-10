@@ -20,8 +20,19 @@ Run from the repository root (no Jira needed):
     ghcr.io/sooperset/mcp-atlassian:0.24.10 -I /w/generate.py read 0.24.10
 
 The first writes /w/old-writes.json (not committed), the second
-/w/roundtrip-0.24.10.json, which src/utils/mcp-roundtrip.test.ts checks.
-Delete old-writes.json afterwards.
+/w/roundtrip-0.24.10.json, which src/utils/mcp-roundtrip.test.ts,
+src/utils/description-key.test.ts and
+src/commands/reader-upgrade-sync.test.ts check: readBefore and readAfter
+are the old and new reader's readings of the same stored, unedited content.
+Delete old-writes.json afterwards. descriptions.json holds a Markdown table,
+inline code with braces, a malformed `**Label*` bullet, loose and nested
+lists and snake_case identifiers, whose formatting the readers change.
+
+The Cloud side records adf_to_text (what jira_search, on REST v3, returns).
+jira_get_issue reads Jira Cloud through REST v2, where Jira itself renders
+the stored ADF as wiki markup before clean_jira_text converts it; that
+rendering needs a live Jira, so it is not recorded here. The Server side
+runs the same clean_jira_text on wiki markup.
 
 Acceptance criteria are recorded separately, from criteria.json (each a
 description as push writes it, criteria as `- [x]`/`- [ ]` task items):

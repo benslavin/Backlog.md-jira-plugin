@@ -181,7 +181,10 @@ To pin a specific branch, tag, or commit, append `#<ref>` (e.g. `...Backlog.md-j
 
 The prebuilt CLI (`dist/cli.js`) is committed to the repository, so installing runs no build scripts and works with pnpm's and bun's default script-blocking policies. It runs on Node.js 20+ (or Bun); Bun is only needed to develop the plugin.
 
-To upgrade, re-run the same install command.
+To upgrade, re-run the same install command. After an upgrade that changes the
+pinned MCP Atlassian release, run `backlog-jira sync --all --dry-run` first:
+issues nobody edited but that the new release reads in another formatting are
+reported as `Rebaselined`, not as pulls or conflicts.
 
 ### From Source (Development)
 
@@ -990,6 +993,22 @@ when its snapshots are stale (after a plugin upgrade changes how content is
 read, or when both sides were changed to the same value): its snapshots are
 refreshed without writing to Jira or the task file, and it is counted as
 `Rebaselined`. `pull` and `push` do the same; `--force` always writes.
+
+Jira descriptions and acceptance criteria are compared by their words, not
+their formatting, to decide whether Jira changed them. MCP Atlassian reads
+descriptions back lossily (table rows as `|a|b|`, inline code as `{{code}}`,
+bold markers added or lost, list indentation and blank lines changed), and
+differently from one release to the next. An issue whose description only
+reads back in another formatting is therefore not a Jira change: with nothing
+else changed the task is `Rebaselined` (the summary says how many were only
+read differently by a new MCP Atlassian reader), and a task edited locally is
+pushed, not reported as a conflict. A pull writes only the fields Jira
+changed, so an assignee changed in Jira leaves the task's description as it
+is. Backlog-side comparisons stay exact: a formatting-only edit made in the
+task is still pushed. The words comparison only decides; the text written to
+either side is always the other side's own. Each snapshot records the reader
+that wrote it (`reader` in `.backlog-jira/snapshots/*.json`); snapshots
+without one were written before 0.4.1.
 
 ### `backlog-jira view`
 

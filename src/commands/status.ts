@@ -103,14 +103,23 @@ async function getStatus(options: {
 					if (stateResult.state === "NeedsPush") {
 						changedFields = comparePayloads(baseBacklogPayload, backlogPayload);
 					} else if (stateResult.state === "NeedsPull") {
-						changedFields = comparePayloads(baseJiraPayload, jiraPayload);
+						// By words: formatting Jira reads differently is no change
+						changedFields = comparePayloads(
+							baseJiraPayload,
+							jiraPayload,
+							"words",
+						);
 					} else if (stateResult.state === "Conflict") {
 						// Show both sides' changes
 						const backlogChanges = comparePayloads(
 							baseBacklogPayload,
 							backlogPayload,
 						);
-						const jiraChanges = comparePayloads(baseJiraPayload, jiraPayload);
+						const jiraChanges = comparePayloads(
+							baseJiraPayload,
+							jiraPayload,
+							"words",
+						);
 						changedFields = [...new Set([...backlogChanges, ...jiraChanges])];
 					}
 				}

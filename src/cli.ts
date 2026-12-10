@@ -23,6 +23,18 @@ import { sync } from "./commands/sync.ts";
 import { registerViewCommand } from "./commands/view.ts";
 import { watch } from "./commands/watch.ts";
 
+/**
+ * The summary line of rebaselined tasks, counting those only read
+ * differently since an MCP Atlassian upgrade
+ */
+function formatRebaselined(
+	result: { rebaselined: string[]; readerRebaselined: string[] },
+	dryRun?: boolean,
+): string {
+	const reread = result.readerRebaselined.length;
+	return `  Rebaselined: ${result.rebaselined.length} (matching content${reread > 0 ? `; ${reread} only read differently by a new MCP Atlassian reader` : ""}${dryRun ? "" : "; snapshots refreshed"})`;
+}
+
 const program = new Command();
 
 program
@@ -204,9 +216,7 @@ program
 			console.log(`  Failed: ${result.failed.length}`);
 			console.log(`  Skipped: ${result.skipped.length}`);
 			if (result.rebaselined.length > 0) {
-				console.log(
-					`  Rebaselined: ${result.rebaselined.length} (matching content${options.dryRun ? "" : "; snapshots refreshed"})`,
-				);
+				console.log(formatRebaselined(result, options.dryRun));
 			}
 			if (result.failed.length > 0) {
 				console.log("\nFailures:");
@@ -256,9 +266,7 @@ program
 			console.log(`  Failed: ${result.failed.length}`);
 			console.log(`  Skipped: ${result.skipped.length}`);
 			if (result.rebaselined.length > 0) {
-				console.log(
-					`  Rebaselined: ${result.rebaselined.length} (matching content${options.dryRun ? "" : "; snapshots refreshed"})`,
-				);
+				console.log(formatRebaselined(result, options.dryRun));
 			}
 			if (result.warnings.length > 0) {
 				console.log("\nWarnings:");
@@ -310,9 +318,7 @@ program
 			console.log(`  Failed: ${result.failed.length}`);
 			console.log(`  Skipped: ${result.skipped.length}`);
 			if (result.rebaselined.length > 0) {
-				console.log(
-					`  Rebaselined: ${result.rebaselined.length} (matching content${options.dryRun ? "" : "; snapshots refreshed"})`,
-				);
+				console.log(formatRebaselined(result, options.dryRun));
 			}
 			if (result.conflicts.length > 0) {
 				console.log("\nConflicts:");

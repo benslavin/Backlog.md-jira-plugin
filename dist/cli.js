@@ -25612,6 +25612,25 @@ ${errors.map((e) => `  - ${e}`).join(`
   ACCOUNT_ID_PATTERN = /^([0-9a-f]{24}|[0-9]{5,}:[a-f0-9-]+)$/;
 });
 
+// src/integrations/mcp-image.ts
+function describeMcpImage(image) {
+  const used = image?.trim() || DEFAULT_MCP_ATLASSIAN_IMAGE;
+  if (used === DEFAULT_MCP_ATLASSIAN_IMAGE) {
+    return { image: used, isDefault: true };
+  }
+  const pinned = used.includes("@sha256:");
+  return {
+    image: used,
+    isDefault: false,
+    warning: `not the tested default (MCP Atlassian ${TESTED_MCP_ATLASSIAN_VERSION}, ${DEFAULT_MCP_ATLASSIAN_IMAGE})${pinned ? "" : "; the image is not pinned by digest, so the version that runs depends on the Docker cache"}`
+  };
+}
+var TESTED_MCP_ATLASSIAN_VERSION = "0.24.10", JIRA_READER, DEFAULT_MCP_ATLASSIAN_IMAGE;
+var init_mcp_image = __esm(() => {
+  JIRA_READER = `mcp-atlassian ${TESTED_MCP_ATLASSIAN_VERSION}`;
+  DEFAULT_MCP_ATLASSIAN_IMAGE = `ghcr.io/sooperset/mcp-atlassian:${TESTED_MCP_ATLASSIAN_VERSION}@sha256:e8e3f1be949fca69f41727fda254fe6ec62ff0793987b0a31af93be00a255e23`;
+});
+
 // src/state/frontmatter-store.ts
 import {
   existsSync as existsSync4,
@@ -25733,7 +25752,8 @@ class FrontmatterStore {
       side,
       hash,
       payload: JSON.stringify(payload),
-      updatedAt: new Date().toISOString()
+      updatedAt: new Date().toISOString(),
+      reader: JIRA_READER
     };
     try {
       writeFileSync5(snapshotPath, JSON.stringify(snapshot, null, 2), "utf-8");
@@ -25849,6 +25869,7 @@ class FrontmatterStore {
   }
 }
 var init_frontmatter_store = __esm(() => {
+  init_mcp_image();
   init_frontmatter();
   init_logger();
   init_task_links();
@@ -26841,24 +26862,6 @@ var EPIC_LINK_SCHEMA = "com.pyxis.greenhopper.jira:gh-epic-link", EPIC_TYPE, SUB
 var init_jira_hierarchy = __esm(() => {
   EPIC_TYPE = /^epic$/i;
   SUBTASK_TYPE = /^sub-?task$/i;
-});
-
-// src/integrations/mcp-image.ts
-function describeMcpImage(image) {
-  const used = image?.trim() || DEFAULT_MCP_ATLASSIAN_IMAGE;
-  if (used === DEFAULT_MCP_ATLASSIAN_IMAGE) {
-    return { image: used, isDefault: true };
-  }
-  const pinned = used.includes("@sha256:");
-  return {
-    image: used,
-    isDefault: false,
-    warning: `not the tested default (MCP Atlassian ${TESTED_MCP_ATLASSIAN_VERSION}, ${DEFAULT_MCP_ATLASSIAN_IMAGE})${pinned ? "" : "; the image is not pinned by digest, so the version that runs depends on the Docker cache"}`
-  };
-}
-var TESTED_MCP_ATLASSIAN_VERSION = "0.24.10", DEFAULT_MCP_ATLASSIAN_IMAGE;
-var init_mcp_image = __esm(() => {
-  DEFAULT_MCP_ATLASSIAN_IMAGE = `ghcr.io/sooperset/mcp-atlassian:${TESTED_MCP_ATLASSIAN_VERSION}@sha256:e8e3f1be949fca69f41727fda254fe6ec62ff0793987b0a31af93be00a255e23`;
 });
 
 // src/integrations/jira.ts
@@ -29328,19 +29331,54 @@ function criterionKey(text, loose = false) {
   }
   return cleanCriterionText(key.replace(/\s+/g, " "));
 }
+function withoutEmphasis(text) {
+  return text.replace(/[*_]+/g, (run, offset, whole) => WORD_CHAR.test(whole[offset - 1] ?? "") && WORD_CHAR.test(whole[offset + run.length] ?? "") ? "_" : "").replace(/`/g, "");
+}
+function descriptionKey(text) {
+  const lines = text.replace(/\r\n?/g, `
+`).replace(/\\([^\p{L}\p{N}\s])/gu, "$1").split(`
+`).map((line) => {
+    let item = line.trim();
+    if (item.includes("|") && TABLE_SEPARATOR_ROW.test(item))
+      return "";
+    for (let prev = "";prev !== item; ) {
+      prev = item;
+      item = item.replace(LIST_MARKER, "");
+    }
+    return cleanCriterionText(item.replace(/\s*\|+\s*/g, "|"));
+  }).filter((line) => line.length > 0);
+  let key = "";
+  let last = 0;
+  const joined = lines.join(" ");
+  for (const match of joined.matchAll(INLINE_CODE)) {
+    key += withoutEmphasis(joined.slice(last, match.index));
+    key += match[1] ?? match[2];
+    last = match.index + match[0].length;
+  }
+  key += withoutEmphasis(joined.slice(last));
+  return key.replace(/\s+/g, " ").replace(/ (?=[.,;:!?)\]])/g, "").trim();
+}
+function sameDescriptionWords(a, b) {
+  return descriptionKey(a) === descriptionKey(b);
+}
 function ticksUnknown(...sides) {
   return sides.some((side) => side.acceptanceCriteriaTicks === "unknown");
 }
-function sameCriteria(a, b) {
+function sameCriteria(a, b, formatting = "exact") {
   const left = a.acceptanceCriteria ?? [];
   const right = b.acceptanceCriteria ?? [];
   if (left.length !== right.length)
     return false;
   const unknown = ticksUnknown(a, b);
-  return left.every((ac, i) => criterionKey(ac.text, unknown) === criterionKey(right[i].text, unknown) && (unknown || ac.checked === right[i].checked));
+  const key = (text) => criterionMatchKey(text, unknown, formatting);
+  return left.every((ac, i) => key(ac.text) === key(right[i].text) && (unknown || ac.checked === right[i].checked));
 }
-function criteriaDiffer(backlog, jira, backlogBase) {
-  if (!sameCriteria(backlog, jira))
+function criterionMatchKey(text, loose, formatting = "exact") {
+  const key = criterionKey(text, loose);
+  return formatting === "words" ? descriptionKey(key) : key;
+}
+function criteriaDiffer(backlog, jira, backlogBase, formatting = "exact") {
+  if (!sameCriteria(backlog, jira, formatting))
     return true;
   return ticksUnknown(jira) && !!backlogBase && ticksChanged(backlog, backlogBase);
 }
@@ -29378,12 +29416,13 @@ function computeHash(payload) {
   const json = JSON.stringify(stable);
   return crypto.createHash("sha256").update(json).digest("hex");
 }
-function comparePayloads(a, b) {
+function comparePayloads(a, b, formatting = "exact") {
   const changes = [];
   if (a.title !== b.title)
     changes.push("title");
-  if (a.description !== b.description)
+  if (formatting === "words" ? !sameDescriptionWords(a.description, b.description) : a.description !== b.description) {
     changes.push("description");
+  }
   if (a.status !== b.status)
     changes.push("status");
   if (a.priority !== b.priority)
@@ -29395,7 +29434,7 @@ function comparePayloads(a, b) {
   if (JSON.stringify(a.labels) !== JSON.stringify(b.labels)) {
     changes.push("labels");
   }
-  if (!sameCriteria(a, b))
+  if (!sameCriteria(a, b, formatting))
     changes.push("acceptanceCriteria");
   const mappedKeys = new Set([
     ...Object.keys(a.mappedFields ?? {}),
@@ -29419,20 +29458,21 @@ function backlogDescriptionForJira(task) {
 }
 function compareSides(backlog, jira, backlogJiraDescription, backlogBase) {
   const sameAssignee = backlog.assignee === jira.assignee || !!backlog.assignee && !!jira.assignee && mapJiraUserToBacklog(jira.assignee)?.toLowerCase() === backlog.assignee;
-  const differing = comparePayloads({
-    ...backlog,
-    description: normalizeDescriptionWhitespace(backlogJiraDescription ?? backlog.description)
-  }, {
+  const backlogDescription = normalizeDescriptionWhitespace(backlogJiraDescription ?? backlog.description);
+  const jiraDescription = normalizeDescriptionWhitespace(jira.description);
+  const descriptionUnchanged = !!backlogBase && backlogBase.description === backlog.description && sameCriteria(backlog, backlogBase);
+  const differing = comparePayloads({ ...backlog, description: backlogDescription }, {
     ...jira,
-    description: normalizeDescriptionWhitespace(jira.description),
+    description: descriptionUnchanged && sameDescriptionWords(backlogDescription, jiraDescription) ? backlogDescription : jiraDescription,
     assignee: sameAssignee ? backlog.assignee : jira.assignee
   });
-  if (!differing.includes("acceptanceCriteria") && criteriaDiffer(backlog, jira, backlogBase)) {
-    differing.push("acceptanceCriteria");
+  const withoutCriteria = differing.filter((f) => f !== "acceptanceCriteria");
+  if (criteriaDiffer(backlog, jira, backlogBase, descriptionUnchanged ? "words" : "exact")) {
+    withoutCriteria.push("acceptanceCriteria");
   }
-  return differing;
+  return withoutCriteria;
 }
-var CANONICAL_STATUS_TOKENS, AC_HEADING_LINE, AC_HEADING_INLINE, AC_SECTION_END;
+var CANONICAL_STATUS_TOKENS, AC_HEADING_LINE, AC_HEADING_INLINE, AC_SECTION_END, WORD_CHAR, INLINE_CODE, TABLE_SEPARATOR_ROW, LIST_MARKER;
 var init_normalizer = __esm(() => {
   init_assignee_mapping();
   init_field_mapping();
@@ -29446,6 +29486,10 @@ var init_normalizer = __esm(() => {
   AC_HEADING_LINE = /^[ \t#*_]*acceptance criteria[ \t]*:?[ \t*_]*$/im;
   AC_HEADING_INLINE = /acceptance criteria:?/i;
   AC_SECTION_END = /^[ \t#*_]*(?:implementation plan|implementation notes|definition of done)[ \t]*:?[ \t*_]*$/i;
+  WORD_CHAR = /[\p{L}\p{N}]/u;
+  INLINE_CODE = /\{\{([\s\S]*?)\}\}(?!\})|`([^`]*)`/g;
+  TABLE_SEPARATOR_ROW = /^\|?(?:\s*:?-+:?\s*\|)+\s*(?::?-+:?\s*)?\|?$/;
+  LIST_MARKER = /^(?:•\s*|[-+*]\s+|\d+[.)]\s+|\[[ xX]\]\s*)/;
 });
 
 // src/utils/mapped-field-sync.ts
@@ -33027,6 +33071,8 @@ When conflicts occur (both sides modified), the plugin will:
 
 A task whose Backlog and Jira content already match is not a conflict, even if both sides changed: its snapshots are refreshed without writing anything, and the summary counts it as \`Rebaselined\`.
 
+Jira descriptions and criteria are compared by their words, not their formatting: an issue MCP Atlassian only reads back differently (\`|a|b|\`, \`{{code}}\`, extra \`*\`, list spacing), as after an upgrade, is rebaselined rather than pulled, and a task edited locally is pushed rather than reported as a conflict. A pull writes only the fields Jira changed. A formatting-only edit made in the task is still pushed.
+
 Configure via:
 \`\`\`bash
 backlog-jira configure --step conflict                                  # interactive
@@ -34199,12 +34245,17 @@ init_sprint_pull();
 init_status_mapping();
 
 // src/utils/sync-state.ts
+init_mcp_image();
 init_field_mapping();
 init_logger();
 init_normalizer();
 init_sprint_payload();
 function classifySyncState(currentBacklogHash, currentJiraHash, backlogSnapshot, jiraSnapshot, currentPayloads, options) {
   const result = classifyAgainstSnapshots(currentBacklogHash, currentJiraHash, backlogSnapshot, jiraSnapshot, currentPayloads, options);
+  if (result.state === "InSync" && result.jiraReread) {
+    logger.debug({ jiraReread: result.jiraReread }, "Jira side differs from its snapshot in formatting only");
+    return { ...result, rebaseline: true };
+  }
   if (!currentPayloads || result.state === "InSync" || result.state === "Unknown") {
     return result;
   }
@@ -34237,6 +34288,7 @@ function classifyAgainstSnapshots(currentBacklogHash, currentJiraHash, backlogSn
   let jiraChanged = currentJiraHash !== baseJiraHash;
   let restorePull = false;
   let restorePush = false;
+  let jiraReread;
   if (currentPayloads) {
     const directions = getMappingDirections(options?.fieldMappings, options?.sprintMapping);
     const adjusted = detectChangesAcrossMappingChange(currentPayloads, backlogSnapshot, jiraSnapshot, directions);
@@ -34249,6 +34301,9 @@ function classifyAgainstSnapshots(currentBacklogHash, currentJiraHash, backlogSn
       jiraChanged = directional.jiraChanged;
       restorePull = directional.restorePull;
       restorePush = directional.restorePush;
+      if (directional.jiraReread) {
+        jiraReread = readerChanged(jiraSnapshot) ? "reader" : "formatting";
+      }
     }
   }
   logger.debug({
@@ -34277,8 +34332,12 @@ function classifyAgainstSnapshots(currentBacklogHash, currentJiraHash, backlogSn
     backlogHash: currentBacklogHash,
     jiraHash: currentJiraHash,
     baseBacklogHash,
-    baseJiraHash
+    baseJiraHash,
+    ...jiraReread ? { jiraReread } : {}
   };
+}
+function readerChanged(snapshot) {
+  return snapshot.reader !== JIRA_READER;
 }
 function lacksParent(snapshot) {
   const payload = parseSnapshotPayload(snapshot);
@@ -34387,10 +34446,15 @@ function getMappingDirections(fieldMappings, sprintMapping) {
   return directions;
 }
 function applyMappingDirections(current, backlogSnapshot, jiraSnapshot, directions, changed) {
-  const result = { ...changed, restorePull: false, restorePush: false };
-  const changedKeys = (payload, snapshot) => {
+  const result = {
+    ...changed,
+    restorePull: false,
+    restorePush: false,
+    jiraReread: false
+  };
+  const changedKeys = (payload, snapshot, formatting = "exact") => {
     const base = parseSnapshotPayload(snapshot);
-    return base ? comparePayloads(payload, base) : null;
+    return base ? comparePayloads(payload, base, formatting) : null;
   };
   if (changed.backlogChanged) {
     const keys = changedKeys(current.backlog, backlogSnapshot);
@@ -34400,7 +34464,10 @@ function applyMappingDirections(current, backlogSnapshot, jiraSnapshot, directio
     }
   }
   if (changed.jiraChanged) {
-    const keys = changedKeys(current.jira, jiraSnapshot);
+    const keys = changedKeys(current.jira, jiraSnapshot, "words");
+    if (keys?.length === 0 && (changedKeys(current.jira, jiraSnapshot)?.length ?? 0) > 0) {
+      result.jiraReread = true;
+    }
     if (keys?.every((k) => directions.get(k) === "push")) {
       result.jiraChanged = false;
       result.restorePush = keys.length > 0;
@@ -34460,6 +34527,7 @@ async function pull(options = {}) {
     failed: [],
     skipped: [],
     rebaselined: [],
+    readerRebaselined: [],
     warnings: []
   };
   let sprints = null;
@@ -34537,10 +34605,16 @@ async function pull(options = {}) {
               sprints,
               parents,
               force: options.force || false,
+              preferJira: options.preferJira || false,
               dryRun: options.dryRun || false
             });
-            if (outcome === "rebaselined") {
+            if (outcome === "rebaselined" || outcome === "reader-rebaselined") {
               result.rebaselined.push(taskId);
+              if (outcome === "reader-rebaselined") {
+                result.readerRebaselined.push(taskId);
+              }
+            } else if (outcome === "skipped") {
+              result.skipped.push(taskId);
             } else {
               result.pulled.push(taskId);
               logger.info({ taskId }, "Successfully pulled task");
@@ -34667,16 +34741,9 @@ async function getAvailableBacklogAssignees(backlog) {
   }
 }
 async function pullTask(taskId, context) {
-  const {
-    store,
-    backlog,
-    jira,
-    fieldMappings,
-    sprints,
-    parents,
-    force,
-    dryRun
-  } = context;
+  const { store, backlog, jira, fieldMappings, sprints, parents, dryRun } = context;
+  const preferJira = context.preferJira === true && !context.force;
+  const force = context.force || preferJira;
   const mapping = store.getMapping(taskId);
   logger.info({ taskId, mapping }, "Retrieved mapping from store");
   if (!mapping) {
@@ -34689,11 +34756,27 @@ async function pullTask(taskId, context) {
   const jiraPayload = normalizeJiraIssue(issue);
   const backlogHash = computeHash(backlogPayload);
   const jiraHash = computeHash(jiraPayload);
+  const snapshots = store.getSnapshots(taskId);
+  let updateOptions = { formatting: "exact" };
+  if (!context.force) {
+    const jiraBase = parsePayload(snapshots.jira?.payload);
+    const backlogBase = parsePayload(snapshots.backlog?.payload);
+    const fields = jiraBase ? new Set(comparePayloads(jiraPayload, jiraBase, "words")) : undefined;
+    if (fields && preferJira && backlogBase) {
+      for (const f of comparePayloads(backlogPayload, backlogBase)) {
+        fields.add(f);
+      }
+    }
+    updateOptions = { formatting: "words", fields };
+  }
   if (!force) {
-    const snapshots = store.getSnapshots(taskId);
     const state = classifySyncState(backlogHash, jiraHash, snapshots.backlog, snapshots.jira, { backlog: backlogPayload, jira: jiraPayload }, { backlogJiraDescription: backlogDescriptionForJira(task) });
     if (state.state === "Conflict") {
       throw new Error(`Conflict detected. Use --force to override or run 'backlog-jira sync' to resolve`);
+    }
+    if (state.state === "NeedsPush") {
+      logger.info({ taskId }, "Changed in Backlog only; nothing to pull");
+      return "skipped";
     }
     if (state.state === "InSync") {
       if (sprints)
@@ -34713,8 +34796,8 @@ async function pullTask(taskId, context) {
             jira: jiraPayload
           });
         }
-        logger.info({ taskId }, "Matching content; snapshots refreshed");
-        return "rebaselined";
+        logger.info({ taskId, jiraReread: state.jiraReread }, "Matching content; snapshots refreshed");
+        return state.jiraReread === "reader" ? "reader-rebaselined" : "rebaselined";
       }
       logger.info({ taskId }, "Task already in sync, skipping");
       return "pulled";
@@ -34733,7 +34816,7 @@ async function pullTask(taskId, context) {
       }
     }
   }
-  const updates = buildBacklogUpdates(issue, task, projectKey, fieldMappings);
+  const updates = buildBacklogUpdates(issue, task, projectKey, fieldMappings, updateOptions);
   const mappedUpdates = buildMappedFieldUpdates(issue, readTaskFrontmatter(taskId), fieldMappings);
   Object.assign(updates, mappedUpdates.cli);
   if (dryRun) {
@@ -34787,19 +34870,30 @@ async function pullSprint(sprints, taskId, issue, force = false) {
     logger.warn({ taskId, error }, "Failed to pull sprint");
   }
 }
-function buildBacklogUpdates(issue, currentTask, projectKey, fieldMappings = []) {
+function parsePayload(payload) {
+  if (!payload)
+    return null;
+  try {
+    return JSON.parse(payload);
+  } catch {
+    return null;
+  }
+}
+function buildBacklogUpdates(issue, currentTask, projectKey, fieldMappings = [], options = {}) {
   const updates = {};
+  const formatting = options.formatting ?? "words";
+  const writes = (field) => options.fields?.has(field) ?? true;
   const overridden = new Set(fieldMappings.map((m) => m.backlog).filter(isCoreOverrideTarget));
   const sanitizedTitle = sanitizeTitle(issue.summary);
-  if (sanitizedTitle !== currentTask.title) {
+  if (writes("title") && sanitizedTitle !== currentTask.title) {
     updates.title = sanitizedTitle;
   }
   const cleanJiraDesc = stripAcceptanceCriteriaFromDescription(issue.description || "");
   const cleanTaskDesc = stripAcceptanceCriteriaFromDescription(currentTask.description || "");
-  if (cleanJiraDesc !== cleanTaskDesc) {
+  if (writes("description") && cleanJiraDesc !== cleanTaskDesc && (formatting === "exact" || !sameDescriptionWords(cleanJiraDesc, cleanTaskDesc))) {
     updates.description = cleanJiraDesc;
   }
-  if (issue.status !== currentTask.status) {
+  if (writes("status") && issue.status !== currentTask.status) {
     updates.status = mapJiraStatusToBacklog(issue.status, projectKey);
     logger.debug({
       taskId: currentTask.id,
@@ -34808,7 +34902,7 @@ function buildBacklogUpdates(issue, currentTask, projectKey, fieldMappings = [])
       jiraStatus: issue.status
     }, "Mapped Jira status to Backlog status");
   }
-  if (issue.assignee) {
+  if (writes("assignee") && issue.assignee) {
     const mappedAssignee = mapJiraUserToBacklog(issue.assignee);
     if (!mappedAssignee) {
       logger.warn({ taskId: currentTask.id, jiraAssignee: issue.assignee }, "No Backlog assignee mapping found for Jira user. Configure mapping with: backlog-jira map-assignees add");
@@ -34824,10 +34918,10 @@ function buildBacklogUpdates(issue, currentTask, projectKey, fieldMappings = [])
       }, "Mapped Jira user to Backlog assignee");
     }
   }
-  if (!overridden.has("labels") && issue.labels && JSON.stringify(issue.labels) !== JSON.stringify(currentTask.labels)) {
+  if (writes("labels") && !overridden.has("labels") && issue.labels && JSON.stringify(issue.labels) !== JSON.stringify(currentTask.labels)) {
     updates.labels = issue.labels;
   }
-  if (issue.priority && !overridden.has("priority")) {
+  if (writes("priority") && issue.priority && !overridden.has("priority")) {
     const mappedPriority = mapJiraPriorityToBacklog(issue.priority);
     if (mappedPriority && mappedPriority !== currentTask.priority) {
       updates.priority = mappedPriority;
@@ -34839,7 +34933,7 @@ function buildBacklogUpdates(issue, currentTask, projectKey, fieldMappings = [])
       }, "Mapped Jira priority to Backlog priority");
     }
   }
-  const acUpdates = syncAcceptanceCriteria(issue, currentTask);
+  const acUpdates = writes("acceptanceCriteria") ? syncAcceptanceCriteria(issue, currentTask, formatting) : {};
   if (acUpdates.addAc && acUpdates.addAc.length > 0) {
     updates.addAc = acUpdates.addAc;
   }
@@ -34863,12 +34957,12 @@ function applyMappedFrontmatter(taskId, issue, fieldMappings) {
     logger.debug({ taskId, fields: Object.keys(frontmatter) }, "Applied mapped frontmatter fields");
   }
 }
-function syncAcceptanceCriteria(issue, currentTask) {
+function syncAcceptanceCriteria(issue, currentTask, formatting = "exact") {
   const read = readAcceptanceCriteria(issue.description || "");
   const jiraAc = read.criteria;
   const backlogAc = currentTask.acceptanceCriteria || [];
   const unknown = !read.ticksKnown;
-  const key = (text) => criterionKey(text, unknown);
+  const key = (text) => criterionMatchKey(text, unknown, formatting);
   const addAc = [];
   const removeAc = [];
   const checkAc = [];
@@ -35258,7 +35352,8 @@ async function push(options = {}) {
     pushed: [],
     failed: [],
     skipped: [],
-    rebaselined: []
+    rebaselined: [],
+    readerRebaselined: []
   };
   try {
     const sprints = options.sprintContext !== undefined ? options.sprintContext : await createSprintPushContext(sprintMapping, jira, {
@@ -35292,8 +35387,11 @@ async function push(options = {}) {
             force: options.force || false,
             dryRun: options.dryRun || false
           });
-          if (outcome === "rebaselined") {
+          if (outcome === "rebaselined" || outcome === "reader-rebaselined") {
             result.rebaselined.push(taskId);
+            if (outcome === "reader-rebaselined") {
+              result.readerRebaselined.push(taskId);
+            }
           } else {
             result.pushed.push(taskId);
             logger.info({ taskId }, "Successfully pushed task");
@@ -35384,8 +35482,8 @@ async function pushTask(taskId, context) {
             jira: jiraPayload
           });
         }
-        logger.info({ taskId }, "Matching content; snapshots refreshed");
-        return "rebaselined";
+        logger.info({ taskId, jiraReread: state.jiraReread }, "Matching content; snapshots refreshed");
+        return state.jiraReread === "reader" ? "reader-rebaselined" : "rebaselined";
       }
     }
     const updates = await buildJiraUpdates(task, issue, jira, projectKey, overridden);
@@ -35751,10 +35849,10 @@ async function getStatus(options) {
           if (stateResult.state === "NeedsPush") {
             changedFields = comparePayloads(baseBacklogPayload, backlogPayload);
           } else if (stateResult.state === "NeedsPull") {
-            changedFields = comparePayloads(baseJiraPayload, jiraPayload);
+            changedFields = comparePayloads(baseJiraPayload, jiraPayload, "words");
           } else if (stateResult.state === "Conflict") {
             const backlogChanges = comparePayloads(baseBacklogPayload, backlogPayload);
-            const jiraChanges = comparePayloads(baseJiraPayload, jiraPayload);
+            const jiraChanges = comparePayloads(baseJiraPayload, jiraPayload, "words");
             changedFields = [...new Set([...backlogChanges, ...jiraChanges])];
           }
         }
@@ -36159,19 +36257,28 @@ function comparable(payload, field) {
   }
 }
 function sideChanges4(state, field) {
+  const { current, base } = state;
   if (field === "acceptanceCriteria") {
-    const { current, base } = state;
+    const backlogChanged = !base.backlog || !sameCriteria(current.backlog, base.backlog);
     return {
-      backlogChanged: !base.backlog || !sameCriteria(current.backlog, base.backlog),
-      jiraChanged: !base.jira || !sameCriteria(current.jira, base.jira),
-      differ: criteriaDiffer(current.backlog, current.jira, base.backlog)
+      backlogChanged,
+      jiraChanged: !base.jira || !sameCriteria(current.jira, base.jira, "words"),
+      differ: criteriaDiffer(current.backlog, current.jira, base.backlog, backlogChanged ? "exact" : "words")
     };
   }
-  const backlogNow = comparable(state.current.backlog, field);
-  const jiraNow = comparable(state.current.jira, field);
+  const backlogNow = comparable(current.backlog, field);
+  const jiraNow = comparable(current.jira, field);
+  const backlogChanged = backlogNow !== comparable(base.backlog, field);
+  if (field === "description") {
+    return {
+      backlogChanged,
+      jiraChanged: !sameDescriptionWords(jiraNow, comparable(base.jira, field)),
+      differ: backlogChanged ? backlogNow !== jiraNow : !sameDescriptionWords(backlogNow, jiraNow)
+    };
+  }
   return {
-    backlogChanged: backlogNow !== comparable(state.base.backlog, field),
-    jiraChanged: jiraNow !== comparable(state.base.jira, field),
+    backlogChanged,
+    jiraChanged: jiraNow !== comparable(base.jira, field),
     differ: backlogNow !== jiraNow
   };
 }
@@ -36269,7 +36376,7 @@ async function applyBuiltinFieldMerge(plan, context) {
   const projectKey = issueKey.split("-")[0];
   const pulled = plan.filter((c) => c.source === "jira");
   const fromJira = pulled.length > 0 ? {
-    ...buildBacklogUpdates(issue, context.task, projectKey, fieldMappings)
+    ...buildBacklogUpdates(issue, context.task, projectKey, fieldMappings, { formatting: "exact" })
   } : {};
   const backlogUpdates = {};
   for (const choice of plan) {
@@ -36384,6 +36491,7 @@ async function sync(options = {}) {
     failed: [],
     skipped: [],
     rebaselined: [],
+    readerRebaselined: [],
     hints: [],
     warnings: []
   };
@@ -36424,6 +36532,8 @@ async function sync(options = {}) {
             });
           } else if (outcome.reason === REBASELINED) {
             result.rebaselined.push(taskId);
+            if (outcome.reader)
+              result.readerRebaselined.push(taskId);
           } else {
             result.skipped.push(taskId);
           }
@@ -36534,8 +36644,12 @@ async function syncTask(taskId, context) {
             jira: jiraPayload
           });
         }
-        logger.info({ taskId }, REBASELINED);
-        return { type: "skipped", reason: REBASELINED };
+        logger.info({ taskId, jiraReread: state.jiraReread }, REBASELINED);
+        return {
+          type: "skipped",
+          reason: REBASELINED,
+          reader: state.jiraReread === "reader"
+        };
       }
       logger.info({ taskId }, "Already in sync");
       return { type: "skipped", reason: "Already in sync" };
@@ -36563,8 +36677,8 @@ async function syncTask(taskId, context) {
       const mappedState = {
         current: { backlog: backlogPayload, jira: jiraPayload },
         base: {
-          backlog: parsePayload(snapshots.backlog?.payload),
-          jira: parsePayload(snapshots.jira?.payload)
+          backlog: parsePayload2(snapshots.backlog?.payload),
+          jira: parsePayload2(snapshots.jira?.payload)
         },
         frontmatter,
         issue
@@ -36618,7 +36732,7 @@ function assertSucceeded(result) {
     throw failure.mappedFieldError ?? new Error(failure.error);
   }
 }
-function parsePayload(payload) {
+function parsePayload2(payload) {
   if (!payload)
     return null;
   try {
@@ -36646,7 +36760,7 @@ async function resolveConflict(conflict, strategy, context) {
       if (!dryRun) {
         assertSucceeded(await pull({
           taskIds: [conflict.taskId],
-          force: true,
+          preferJira: true,
           sprintContext: sprints?.pull ?? null,
           parentContext: parents,
           jira
@@ -37163,6 +37277,10 @@ Shutting down watch mode...`);
 }
 
 // src/cli.ts
+function formatRebaselined(result, dryRun) {
+  const reread = result.readerRebaselined.length;
+  return `  Rebaselined: ${result.rebaselined.length} (matching content${reread > 0 ? `; ${reread} only read differently by a new MCP Atlassian reader` : ""}${dryRun ? "" : "; snapshots refreshed"})`;
+}
 var program2 = new Command2;
 program2.name("backlog-jira").description("Bidirectional sync plugin between Backlog.md and Jira").version(package_default.version).allowExcessArguments();
 program2.command("init").description("Initialize .backlog-jira/ and optionally start the guided setup").action(async () => {
@@ -37253,7 +37371,7 @@ Push Results:`);
     console.log(`  Failed: ${result.failed.length}`);
     console.log(`  Skipped: ${result.skipped.length}`);
     if (result.rebaselined.length > 0) {
-      console.log(`  Rebaselined: ${result.rebaselined.length} (matching content${options.dryRun ? "" : "; snapshots refreshed"})`);
+      console.log(formatRebaselined(result, options.dryRun));
     }
     if (result.failed.length > 0) {
       console.log(`
@@ -37292,7 +37410,7 @@ Pull Results:`);
     console.log(`  Failed: ${result.failed.length}`);
     console.log(`  Skipped: ${result.skipped.length}`);
     if (result.rebaselined.length > 0) {
-      console.log(`  Rebaselined: ${result.rebaselined.length} (matching content${options.dryRun ? "" : "; snapshots refreshed"})`);
+      console.log(formatRebaselined(result, options.dryRun));
     }
     if (result.warnings.length > 0) {
       console.log(`
@@ -37331,7 +37449,7 @@ Sync Results:`);
     console.log(`  Failed: ${result.failed.length}`);
     console.log(`  Skipped: ${result.skipped.length}`);
     if (result.rebaselined.length > 0) {
-      console.log(`  Rebaselined: ${result.rebaselined.length} (matching content${options.dryRun ? "" : "; snapshots refreshed"})`);
+      console.log(formatRebaselined(result, options.dryRun));
     }
     if (result.conflicts.length > 0) {
       console.log(`

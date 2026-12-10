@@ -37,11 +37,15 @@ import {
 } from "../utils/mapped-field-sync.ts";
 import {
 	backlogDescriptionForJira,
+	comparePayloads,
 	computeHash,
-	criterionKey,
+	criterionMatchKey,
+	type Formatting,
+	type NormalizedPayload,
 	normalizeBacklogTask,
 	normalizeJiraIssue,
 	readAcceptanceCriteria,
+	sameDescriptionWords,
 	stripAcceptanceCriteriaFromDescription,
 } from "../utils/normalizer.ts";
 import { getIssueParent } from "../utils/parent-payload.ts";
@@ -75,6 +79,14 @@ export interface PullOptions {
 	import?: boolean;
 	jql?: string;
 	force?: boolean;
+	/**
+	 * Resolve a conflict in Jira's favour (sync's prefer-jira): as force, the
+	 * task is pulled whatever its state, but only the fields changed on
+	 * either side since the last sync are written. A field neither side
+	 * changed keeps the task's text, even where Jira reads it back in
+	 * another formatting.
+	 */
+	preferJira?: boolean;
 	dryRun?: boolean;
 	verbose?: boolean;
 	/**
@@ -109,6 +121,12 @@ export interface PullResult {
 	 * were stale: snapshots refreshed (not under --dry-run), nothing pulled
 	 */
 	rebaselined: string[];
+	/**
+	 * Rebaselined tasks whose Jira side was only read differently, by a
+	 * reader other than the one that wrote its snapshot (an MCP Atlassian
+	 * upgrade, see JIRA_READER)
+	 */
+	readerRebaselined: string[];
 	/** Problems that did not fail a task (e.g. sprint milestone updates) */
 	warnings: string[];
 }
@@ -155,6 +173,7 @@ export async function pull(options: PullOptions = {}): Promise<PullResult> {
 		failed: [],
 		skipped: [],
 		rebaselined: [],
+		readerRebaselined: [],
 		warnings: [],
 	};
 
@@ -274,11 +293,17 @@ export async function pull(options: PullOptions = {}): Promise<PullResult> {
 							sprints,
 							parents,
 							force: options.force || false,
+							preferJira: options.preferJira || false,
 							dryRun: options.dryRun || false,
 						});
 
-						if (outcome === "rebaselined") {
+						if (outcome === "rebaselined" || outcome === "reader-rebaselined") {
 							result.rebaselined.push(taskId);
+							if (outcome === "reader-rebaselined") {
+								result.readerRebaselined.push(taskId);
+							}
+						} else if (outcome === "skipped") {
+							result.skipped.push(taskId);
 						} else {
 							result.pulled.push(taskId);
 							logger.info({ taskId }, "Successfully pulled task");
@@ -552,19 +577,15 @@ async function pullTask(
 		sprints: SprintPullContext | null;
 		parents: ParentSyncContext | null;
 		force: boolean;
+		preferJira?: boolean;
 		dryRun: boolean;
 	},
-): Promise<"pulled" | "rebaselined"> {
-	const {
-		store,
-		backlog,
-		jira,
-		fieldMappings,
-		sprints,
-		parents,
-		force,
-		dryRun,
-	} = context;
+): Promise<"pulled" | "rebaselined" | "reader-rebaselined" | "skipped"> {
+	const { store, backlog, jira, fieldMappings, sprints, parents, dryRun } =
+		context;
+	const preferJira = context.preferJira === true && !context.force;
+	// Sprints and parents are pulled as under --force when resolving a conflict
+	const force = context.force || preferJira;
 
 	// Get mapping
 	const mapping = store.getMapping(taskId);
@@ -586,9 +607,29 @@ async function pullTask(
 	const backlogHash = computeHash(backlogPayload);
 	const jiraHash = computeHash(jiraPayload);
 
+	// The fields to write: under --force, every field whose text differs
+	// from the task's. Otherwise only those Jira changed since its snapshot
+	// (by their words, see descriptionKey), so a field Jira only reads back
+	// in another formatting keeps the task's text.
+	const snapshots = store.getSnapshots(taskId);
+	let updateOptions: BacklogUpdateOptions = { formatting: "exact" };
+	if (!context.force) {
+		const jiraBase = parsePayload(snapshots.jira?.payload);
+		const backlogBase = parsePayload(snapshots.backlog?.payload);
+		const fields = jiraBase
+			? new Set(comparePayloads(jiraPayload, jiraBase, "words"))
+			: undefined;
+		if (fields && preferJira && backlogBase) {
+			// Fields changed in Backlog are reverted to Jira's
+			for (const f of comparePayloads(backlogPayload, backlogBase)) {
+				fields.add(f);
+			}
+		}
+		updateOptions = { formatting: "words", fields };
+	}
+
 	// Check sync state unless force is enabled
 	if (!force) {
-		const snapshots = store.getSnapshots(taskId);
 		const state = classifySyncState(
 			backlogHash,
 			jiraHash,
@@ -602,6 +643,12 @@ async function pullTask(
 			throw new Error(
 				`Conflict detected. Use --force to override or run 'backlog-jira sync' to resolve`,
 			);
+		}
+
+		if (state.state === "NeedsPush") {
+			// Jira changed nothing to pull, and the task's changes are pushed
+			logger.info({ taskId }, "Changed in Backlog only; nothing to pull");
+			return "skipped";
 		}
 
 		if (state.state === "InSync") {
@@ -634,8 +681,13 @@ async function pullTask(
 						jira: jiraPayload,
 					});
 				}
-				logger.info({ taskId }, "Matching content; snapshots refreshed");
-				return "rebaselined";
+				logger.info(
+					{ taskId, jiraReread: state.jiraReread },
+					"Matching content; snapshots refreshed",
+				);
+				return state.jiraReread === "reader"
+					? "reader-rebaselined"
+					: "rebaselined";
 			}
 			logger.info({ taskId }, "Task already in sync, skipping");
 			return "pulled";
@@ -674,7 +726,13 @@ async function pullTask(
 		}
 	}
 
-	const updates = buildBacklogUpdates(issue, task, projectKey, fieldMappings);
+	const updates = buildBacklogUpdates(
+		issue,
+		task,
+		projectKey,
+		fieldMappings,
+		updateOptions,
+	);
 	const mappedUpdates = buildMappedFieldUpdates(
 		issue,
 		readTaskFrontmatter(taskId),
@@ -787,6 +845,33 @@ async function pullSprint(
 	}
 }
 
+/** A snapshot's payload, or null when there is none or it cannot be read */
+function parsePayload(payload: string | undefined): NormalizedPayload | null {
+	if (!payload) return null;
+	try {
+		return JSON.parse(payload) as NormalizedPayload;
+	} catch {
+		return null;
+	}
+}
+
+/** Which fields buildBacklogUpdates writes, and how it compares them */
+export interface BacklogUpdateOptions {
+	/**
+	 * Payload fields to write (see comparePayloads); every field when omitted.
+	 * A pull passes the fields Jira changed since its snapshot.
+	 */
+	fields?: ReadonlySet<string>;
+	/**
+	 * How the description and criteria are compared with the task's to
+	 * decide whether to write them: "words" (the default) leaves them as
+	 * they are when only their formatting differs (see descriptionKey);
+	 * "exact" writes them whenever their text differs (--force, or fields
+	 * already chosen). The text written is always Jira's own.
+	 */
+	formatting?: Formatting;
+}
+
 /**
  * Build Backlog CLI updates from Jira issue
  * Returns updates compatible with BacklogClient.updateTask()
@@ -796,6 +881,7 @@ export function buildBacklogUpdates(
 	currentTask: BacklogTask,
 	projectKey?: string,
 	fieldMappings: FieldMapping[] = [],
+	options: BacklogUpdateOptions = {},
 ): MappedCliUpdates & {
 	title?: string;
 	description?: string;
@@ -809,6 +895,8 @@ export function buildBacklogUpdates(
 	uncheckAc?: number[];
 } {
 	const updates: Record<string, unknown> = {};
+	const formatting = options.formatting ?? "words";
+	const writes = (field: string) => options.fields?.has(field) ?? true;
 
 	// Core fields replaced by a field mapping (in any direction) are handled
 	// by the mapping; the built-in Jira field is then not synced
@@ -818,11 +906,12 @@ export function buildBacklogUpdates(
 
 	// Summary -> Title (sanitized for YAML safety)
 	const sanitizedTitle = sanitizeTitle(issue.summary);
-	if (sanitizedTitle !== currentTask.title) {
+	if (writes("title") && sanitizedTitle !== currentTask.title) {
 		updates.title = sanitizedTitle;
 	}
 
-	// Description (without AC section - AC synced separately)
+	// Description (without AC section - AC synced separately). Jira's text is
+	// written as it is; the words comparison only decides whether to write it
 	const cleanJiraDesc = stripAcceptanceCriteriaFromDescription(
 		issue.description || "",
 	);
@@ -830,12 +919,17 @@ export function buildBacklogUpdates(
 		currentTask.description || "",
 	);
 
-	if (cleanJiraDesc !== cleanTaskDesc) {
+	if (
+		writes("description") &&
+		cleanJiraDesc !== cleanTaskDesc &&
+		(formatting === "exact" ||
+			!sameDescriptionWords(cleanJiraDesc, cleanTaskDesc))
+	) {
 		updates.description = cleanJiraDesc;
 	}
 
 	// Status (needs mapping from Jira status to Backlog status)
-	if (issue.status !== currentTask.status) {
+	if (writes("status") && issue.status !== currentTask.status) {
 		updates.status = mapJiraStatusToBacklog(issue.status, projectKey);
 		logger.debug(
 			{
@@ -849,7 +943,7 @@ export function buildBacklogUpdates(
 	}
 
 	// Assignee (with mapping)
-	if (issue.assignee) {
+	if (writes("assignee") && issue.assignee) {
 		const mappedAssignee = mapJiraUserToBacklog(issue.assignee);
 
 		if (!mappedAssignee) {
@@ -876,6 +970,7 @@ export function buildBacklogUpdates(
 
 	// Labels
 	if (
+		writes("labels") &&
 		!overridden.has("labels") &&
 		issue.labels &&
 		JSON.stringify(issue.labels) !== JSON.stringify(currentTask.labels)
@@ -884,7 +979,7 @@ export function buildBacklogUpdates(
 	}
 
 	// Priority (needs mapping from Jira priority to Backlog priority)
-	if (issue.priority && !overridden.has("priority")) {
+	if (writes("priority") && issue.priority && !overridden.has("priority")) {
 		const mappedPriority = mapJiraPriorityToBacklog(issue.priority);
 		if (mappedPriority && mappedPriority !== currentTask.priority) {
 			updates.priority = mappedPriority;
@@ -901,7 +996,9 @@ export function buildBacklogUpdates(
 	}
 
 	// Acceptance Criteria synchronization
-	const acUpdates = syncAcceptanceCriteria(issue, currentTask);
+	const acUpdates = writes("acceptanceCriteria")
+		? syncAcceptanceCriteria(issue, currentTask, formatting)
+		: {};
 	if (acUpdates.addAc && acUpdates.addAc.length > 0) {
 		updates.addAc = acUpdates.addAc;
 	}
@@ -960,6 +1057,7 @@ function applyMappedFrontmatter(
 function syncAcceptanceCriteria(
 	issue: JiraIssue,
 	currentTask: BacklogTask,
+	formatting: Formatting = "exact",
 ): {
 	addAc?: string[];
 	removeAc?: number[];
@@ -971,7 +1069,7 @@ function syncAcceptanceCriteria(
 	const jiraAc = read.criteria;
 	const backlogAc = currentTask.acceptanceCriteria || [];
 	const unknown = !read.ticksKnown;
-	const key = (text: string) => criterionKey(text, unknown);
+	const key = (text: string) => criterionMatchKey(text, unknown, formatting);
 
 	const addAc: string[] = [];
 	const removeAc: number[] = [];

@@ -1,3 +1,4 @@
+import { JIRA_READER } from "../integrations/mcp-image.ts";
 import type { Snapshot } from "../state/store.ts";
 import {
 	type FieldMapping,
@@ -11,6 +12,7 @@ import {
 	comparePayloads,
 	compareSides,
 	computeHash,
+	type Formatting,
 	type NormalizedPayload,
 } from "./normalizer.ts";
 import { SPRINT_PAYLOAD_KEY } from "./sprint-payload.ts";
@@ -40,6 +42,14 @@ export interface SyncStateResult {
 	 * Jira or to the task file
 	 */
 	rebaseline?: boolean;
+	/**
+	 * Set when the Jira side differs from its snapshot in formatting only
+	 * (see descriptionKey), which is not a Jira change: "reader" when the
+	 * snapshot was written by another reader (an MCP Atlassian upgrade, see
+	 * JIRA_READER) or one not recorded, "formatting" otherwise. With nothing
+	 * else changed the task is rebaselined.
+	 */
+	jiraReread?: "reader" | "formatting";
 }
 
 export interface ClassifyOptions {
@@ -80,6 +90,15 @@ export function classifySyncState(
 		currentPayloads,
 		options,
 	);
+	if (result.state === "InSync" && result.jiraReread) {
+		// Jira was only read differently: refresh its snapshot to the new
+		// reading, writing neither side
+		logger.debug(
+			{ jiraReread: result.jiraReread },
+			"Jira side differs from its snapshot in formatting only",
+		);
+		return { ...result, rebaseline: true };
+	}
 	if (
 		!currentPayloads ||
 		result.state === "InSync" ||
@@ -158,6 +177,7 @@ function classifyAgainstSnapshots(
 	// Owner-side corrections for one-directional mappings (see below)
 	let restorePull = false;
 	let restorePush = false;
+	let jiraReread: SyncStateResult["jiraReread"];
 
 	if (currentPayloads) {
 		const directions = getMappingDirections(
@@ -189,6 +209,9 @@ function classifyAgainstSnapshots(
 			jiraChanged = directional.jiraChanged;
 			restorePull = directional.restorePull;
 			restorePush = directional.restorePush;
+			if (directional.jiraReread) {
+				jiraReread = readerChanged(jiraSnapshot) ? "reader" : "formatting";
+			}
 		}
 	}
 
@@ -229,7 +252,16 @@ function classifyAgainstSnapshots(
 		jiraHash: currentJiraHash,
 		baseBacklogHash,
 		baseJiraHash,
+		...(jiraReread ? { jiraReread } : {}),
 	};
+}
+
+/**
+ * Whether a snapshot was written by another Jira reader than the current
+ * one, or by a plugin version that did not record its reader
+ */
+export function readerChanged(snapshot: Snapshot): boolean {
+	return snapshot.reader !== JIRA_READER;
 }
 
 /** Whether a snapshot was stored before payloads carried the parent */
@@ -437,6 +469,13 @@ function getMappingDirections(
  * never hashes as the task does. Every pushed task otherwise looked changed
  * in Jira and was pulled back unticked, and every pulled task looked changed
  * in Backlog and was pushed back.
+ *
+ * The Jira side is compared with its snapshot by words (see descriptionKey):
+ * a description or criteria MCP Atlassian reads back in another formatting
+ * (after an upgrade, or as a lossy read of what push wrote) are not a Jira
+ * change, and jiraReread is set when that is the only difference. The
+ * Backlog side is compared exactly, so a formatting edit in the task is
+ * still pushed.
  */
 export function applyMappingDirections(
 	current: { backlog: NormalizedPayload; jira: NormalizedPayload },
@@ -449,17 +488,26 @@ export function applyMappingDirections(
 	jiraChanged: boolean;
 	restorePull: boolean;
 	restorePush: boolean;
+	jiraReread: boolean;
 } {
-	const result = { ...changed, restorePull: false, restorePush: false };
+	const result = {
+		...changed,
+		restorePull: false,
+		restorePush: false,
+		jiraReread: false,
+	};
 
 	// Fields that differ from the side's own snapshot payload, or null when
 	// the snapshot payload is unavailable
 	const changedKeys = (
 		payload: NormalizedPayload,
 		snapshot: Snapshot,
+		formatting: Formatting = "exact",
 	): string[] | null => {
 		const base = parseSnapshotPayload(snapshot);
-		return base ? comparePayloads(payload, base as NormalizedPayload) : null;
+		return base
+			? comparePayloads(payload, base as NormalizedPayload, formatting)
+			: null;
 	};
 
 	if (changed.backlogChanged) {
@@ -472,7 +520,14 @@ export function applyMappingDirections(
 		}
 	}
 	if (changed.jiraChanged) {
-		const keys = changedKeys(current.jira, jiraSnapshot);
+		const keys = changedKeys(current.jira, jiraSnapshot, "words");
+		if (
+			keys?.length === 0 &&
+			(changedKeys(current.jira, jiraSnapshot)?.length ?? 0) > 0
+		) {
+			// Read in another formatting, but the same words
+			result.jiraReread = true;
+		}
 		if (keys?.every((k) => directions.get(k) === "push")) {
 			// No field differs from the snapshot (e.g. a pushed value Jira
 			// reports in a different form), or only push-only fields were

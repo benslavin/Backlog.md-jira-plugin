@@ -4,6 +4,17 @@ This project is a fork of [eciuca/Backlog.md-jira-plugin](https://github.com/eci
 
 ## [Unreleased]
 
+### Fixed
+
+- Upgrading no longer pulls issues nobody edited. After 0.4.0's move from MCP Atlassian 0.23.1 to 0.24.10, Jira descriptions read back in a different formatting than the snapshots written by the old reader, so on Jira Cloud about a third of linked tasks counted as changed in Jira, under `prefer-backlog` too, and each pull wrote 0.24.10's lossy reading over the task file: table rows squashed (`| a | b |` to `|a|b|`), inline code read back as `{{GET /items/{id}}}`, malformed bold (`**Label*`) gaining asterisks with every round trip. Tasks also edited locally became conflicts. 0.4.0's upgrade note, that a task is rebaselined "or pulls the new reading once", was wrong: on Jira Cloud that one pull degrades every affected file. Now:
+  - whether Jira changed a description or acceptance criteria since its snapshot is decided by their words, ignoring formatting: table cell padding and separator rows, `{{text}}` against `` `text` ``, runs of `*` and `_` used as bold or italic markers (balanced or not; `_` inside a word such as `snake_case` is kept), list markers, indentation and blank lines, backslash escapes and a trailing `-` on a criterion. The comparison only decides: nothing normalized is ever written to a task or to Jira;
+  - an issue that differs from its snapshot only in formatting is unchanged in Jira. With nothing else changed the task is `Rebaselined` (snapshots refreshed to the new reading, neither side written), and the summary counts those only read differently by a new MCP Atlassian reader. A task edited locally is pushed, not reported as a conflict, under every strategy. Content matching across the sides (0.3.5's rebaseline) uses the same comparison for descriptions and criteria the task has not changed;
+  - a pull writes only the fields Jira changed since its snapshot: an assignee, label or status changed in Jira no longer rewrites the description, and criteria Jira still holds keep the task's text when Jira adds, removes or edits one. `pull` of a task changed only in Backlog writes nothing and reports it skipped (it used to write Jira's values over the local edits). `sync`'s `prefer-jira` writes the fields changed on either side, not every field whose formatting differs;
+  - Backlog-side comparisons stay exact, so a formatting-only edit made in a task is still pushed; a formatting-only edit made in Jira is not pulled. `pull --force` and `push --force` still write whatever the chosen side holds;
+  - each snapshot records the reader that wrote it (`"reader": "mcp-atlassian 0.24.10"`, derived from the pinned release). Snapshots without one are read as written by an older reader; older plugin versions read only `hash` and `payload` and still read the new snapshots. `computeHash` is unchanged.
+
+  After upgrading, `backlog-jira sync --all --dry-run` reports the affected tasks as `Rebaselined`; tasks whose files 0.4.0 already pulled keep that text until edited.
+
 ## [0.4.0] - 2026-12-10
 
 ### Changed

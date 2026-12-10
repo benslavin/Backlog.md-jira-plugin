@@ -437,6 +437,82 @@ export function criterionKey(text: string, loose = false): string {
 	return cleanCriterionText(key.replace(/\s+/g, " "));
 }
 
+/** A letter or digit, around which `*` and `_` are part of a word */
+const WORD_CHAR = /[\p{L}\p{N}]/u;
+/** Inline code: `code`, or Jira's {{code}} (whose text may end in `}`) */
+const INLINE_CODE = /\{\{([\s\S]*?)\}\}(?!\})|`([^`]*)`/g;
+/** A table separator row, as Markdown writes it or a converter reads it */
+const TABLE_SEPARATOR_ROW = /^\|?(?:\s*:?-+:?\s*\|)+\s*(?::?-+:?\s*)?\|?$/;
+/** List item markers: bullets, numbers and task boxes */
+const LIST_MARKER = /^(?:•\s*|[-+*]\s+|\d+[.)]\s+|\[[ xX]\]\s*)/;
+
+/** Text outside inline code: emphasis markers dropped (see descriptionKey) */
+function withoutEmphasis(text: string): string {
+	return text
+		.replace(/[*_]+/g, (run, offset: number, whole: string) =>
+			WORD_CHAR.test(whole[offset - 1] ?? "") &&
+			WORD_CHAR.test(whole[offset + run.length] ?? "")
+				? "_"
+				: "",
+		)
+		.replace(/`/g, "");
+}
+
+/**
+ * The words of a description, as compared to decide whether it changed:
+ * formatting that MCP Atlassian's readers write differently from release to
+ * release, or from the Markdown the task holds, is left out. Never written
+ * anywhere; only keys are compared. Equal keys mean the same words:
+ * - backslash escapes are dropped (`my\_var` is `my_var`);
+ * - lines are compared without their indentation, list markers (`-`, `*`,
+ *   `+`, `1.`, `[ ]`, `[x]`) and a trailing `-` (as criterionKey), and
+ *   blank lines and line breaks are not compared at all;
+ * - table separator rows are dropped and cell padding is ignored
+ *   (`| a | b |` is `|a|b|`, and `||a||` is `|a|`);
+ * - inline code keeps its text without its markers, so `x` and {{x}} are
+ *   the same, as is a closing backtick a converter moved past a `}`;
+ * - outside code, runs of `*` and `_` are dropped, so bold and italic
+ *   markers of any count (balanced or not, `**Label*`) are ignored. A run
+ *   between two letters or digits is part of a word and is kept as one `_`,
+ *   so `snake_case` still differs from `snakecase` and from `snake case`;
+ * - whitespace is collapsed, and none is kept before closing punctuation.
+ */
+export function descriptionKey(text: string): string {
+	const lines = text
+		.replace(/\r\n?/g, "\n")
+		.replace(/\\([^\p{L}\p{N}\s])/gu, "$1")
+		.split("\n")
+		.map((line) => {
+			let item = line.trim();
+			if (item.includes("|") && TABLE_SEPARATOR_ROW.test(item)) return "";
+			for (let prev = ""; prev !== item; ) {
+				prev = item;
+				item = item.replace(LIST_MARKER, "");
+			}
+			return cleanCriterionText(item.replace(/\s*\|+\s*/g, "|"));
+		})
+		.filter((line) => line.length > 0);
+
+	let key = "";
+	let last = 0;
+	const joined = lines.join(" ");
+	for (const match of joined.matchAll(INLINE_CODE)) {
+		key += withoutEmphasis(joined.slice(last, match.index));
+		key += match[1] ?? match[2];
+		last = match.index + match[0].length;
+	}
+	key += withoutEmphasis(joined.slice(last));
+	return key
+		.replace(/\s+/g, " ")
+		.replace(/ (?=[.,;:!?)\]])/g, "")
+		.trim();
+}
+
+/** Whether two descriptions hold the same words (see descriptionKey) */
+export function sameDescriptionWords(a: string, b: string): boolean {
+	return descriptionKey(a) === descriptionKey(b);
+}
+
 type CriteriaSide = Pick<
 	Partial<NormalizedPayload>,
 	"acceptanceCriteria" | "acceptanceCriteriaTicks"
@@ -453,16 +529,39 @@ export function ticksUnknown(...sides: CriteriaSide[]): boolean {
  * the same ticks. A side whose ticks are unknown matches any ticks, so a
  * tick-only difference is never a change read from Jira.
  */
-export function sameCriteria(a: CriteriaSide, b: CriteriaSide): boolean {
+export function sameCriteria(
+	a: CriteriaSide,
+	b: CriteriaSide,
+	formatting: Formatting = "exact",
+): boolean {
 	const left = a.acceptanceCriteria ?? [];
 	const right = b.acceptanceCriteria ?? [];
 	if (left.length !== right.length) return false;
 	const unknown = ticksUnknown(a, b);
+	const key = (text: string) => criterionMatchKey(text, unknown, formatting);
 	return left.every(
 		(ac, i) =>
-			criterionKey(ac.text, unknown) === criterionKey(right[i].text, unknown) &&
+			key(ac.text) === key(right[i].text) &&
 			(unknown || ac.checked === right[i].checked),
 	);
+}
+
+/**
+ * How text is compared: "exact" (whitespace aside) or "words", ignoring the
+ * formatting MCP Atlassian's readers change (see descriptionKey). "words"
+ * only ever decides whether something changed: the text written to the
+ * task or to Jira is always the side's own.
+ */
+export type Formatting = "exact" | "words";
+
+/** The key a criterion is matched by (criterionKey, or its words) */
+export function criterionMatchKey(
+	text: string,
+	loose: boolean,
+	formatting: Formatting = "exact",
+): string {
+	const key = criterionKey(text, loose);
+	return formatting === "words" ? descriptionKey(key) : key;
 }
 
 /**
@@ -475,8 +574,9 @@ export function criteriaDiffer(
 	backlog: CriteriaSide,
 	jira: CriteriaSide,
 	backlogBase?: CriteriaSide | null,
+	formatting: Formatting = "exact",
 ): boolean {
-	if (!sameCriteria(backlog, jira)) return true;
+	if (!sameCriteria(backlog, jira, formatting)) return true;
 	return (
 		ticksUnknown(jira) && !!backlogBase && ticksChanged(backlog, backlogBase)
 	);
@@ -533,16 +633,27 @@ export function computeHash(payload: NormalizedPayload): string {
 
 /**
  * Compare two normalized payloads field by field
- * Returns a list of changed fields
+ * Returns a list of changed fields. With "words", descriptions and criteria
+ * are compared by their words (see descriptionKey): use it to compare a
+ * Jira payload with an earlier one, which MCP Atlassian may have read
+ * differently, and never for Backlog payloads, whose formatting edits are
+ * changes to push.
  */
 export function comparePayloads(
 	a: NormalizedPayload,
 	b: NormalizedPayload,
+	formatting: Formatting = "exact",
 ): string[] {
 	const changes: string[] = [];
 
 	if (a.title !== b.title) changes.push("title");
-	if (a.description !== b.description) changes.push("description");
+	if (
+		formatting === "words"
+			? !sameDescriptionWords(a.description, b.description)
+			: a.description !== b.description
+	) {
+		changes.push("description");
+	}
 	if (a.status !== b.status) changes.push("status");
 	if (a.priority !== b.priority) changes.push("priority");
 	if (a.assignee !== b.assignee) changes.push("assignee");
@@ -553,7 +664,7 @@ export function comparePayloads(
 		changes.push("labels");
 	}
 	// By text, and by tick only when both sides know their ticks
-	if (!sameCriteria(a, b)) changes.push("acceptanceCriteria");
+	if (!sameCriteria(a, b, formatting)) changes.push("acceptanceCriteria");
 
 	const mappedKeys = new Set([
 		...Object.keys(a.mappedFields ?? {}),
@@ -602,6 +713,10 @@ export function backlogDescriptionForJira(task: BacklogTask): string {
  * comparePayloads, except that:
  * - descriptions are compared with whitespace normalized, the Backlog side
  *   as push writes it to Jira (backlogJiraDescription) when given;
+ * - descriptions and criteria the task has not changed since its snapshot
+ *   (backlogBase) are compared by their words (see descriptionKey), since
+ *   Jira reads them back in its own formatting. A formatting edit made in
+ *   the task is compared exactly, so it is still pushed;
  * - a Jira assignee matches the Backlog assignee it maps to, as pull reads it;
  * - when the Jira ticks are unknown (see readAcceptanceCriteria), criteria
  *   match on text, unless a tick changed in Backlog since its snapshot
@@ -619,24 +734,38 @@ export function compareSides(
 		(!!backlog.assignee &&
 			!!jira.assignee &&
 			mapJiraUserToBacklog(jira.assignee)?.toLowerCase() === backlog.assignee);
+	const backlogDescription = normalizeDescriptionWhitespace(
+		backlogJiraDescription ?? backlog.description,
+	);
+	const jiraDescription = normalizeDescriptionWhitespace(jira.description);
+	const descriptionUnchanged =
+		!!backlogBase &&
+		backlogBase.description === backlog.description &&
+		sameCriteria(backlog, backlogBase);
 	const differing = comparePayloads(
-		{
-			...backlog,
-			description: normalizeDescriptionWhitespace(
-				backlogJiraDescription ?? backlog.description,
-			),
-		},
+		{ ...backlog, description: backlogDescription },
 		{
 			...jira,
-			description: normalizeDescriptionWhitespace(jira.description),
+			description:
+				descriptionUnchanged &&
+				sameDescriptionWords(backlogDescription, jiraDescription)
+					? backlogDescription
+					: jiraDescription,
 			assignee: sameAssignee ? backlog.assignee : jira.assignee,
 		},
 	);
+	// Criteria are compared on their own (criteriaDiffer), by their words
+	// when the task has not changed them
+	const withoutCriteria = differing.filter((f) => f !== "acceptanceCriteria");
 	if (
-		!differing.includes("acceptanceCriteria") &&
-		criteriaDiffer(backlog, jira, backlogBase)
+		criteriaDiffer(
+			backlog,
+			jira,
+			backlogBase,
+			descriptionUnchanged ? "words" : "exact",
+		)
 	) {
-		differing.push("acceptanceCriteria");
+		withoutCriteria.push("acceptanceCriteria");
 	}
-	return differing;
+	return withoutCriteria;
 }

@@ -6,6 +6,7 @@ import {
 	writeFileSync,
 } from "node:fs";
 import { join } from "node:path";
+import { JIRA_READER } from "../integrations/mcp-image.ts";
 import {
 	getJiraMetadata,
 	getTaskFilePath,
@@ -183,6 +184,7 @@ export class FrontmatterStore {
 			hash,
 			payload: JSON.stringify(payload),
 			updatedAt: new Date().toISOString(),
+			reader: JIRA_READER,
 		};
 
 		try {

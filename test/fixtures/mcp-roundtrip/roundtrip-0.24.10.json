@@ -86,6 +86,91 @@
 				"readAfterNewPush": "Links: [Docs [v2]](https://example.com/docs) and \nplain\n and <https://example.com/auto>.",
 				"rereadAfterNewPush": "Links: [Docs [v2]](https://example.com/docs) and \nplain\n and <https://example.com/auto>."
 			}
+		},
+		"table": {
+			"markdown": "Endpoints:\n\n| Method | Path |\n| --- | --- |\n| GET | /items |\n| POST | /items/{id} |",
+			"server": {
+				"readBefore": "Endpoints:\n\n|Method|Path|\n|---|---|\n|GET|/items|\n|POST|/items/{id}|",
+				"readAfter": "Endpoints:\n\n|Method|Path|\n|---|---|\n|GET|/items|\n|POST|/items/{id}|",
+				"rereadAfterPush": "Endpoints:\n\n|Method|Path|\n|---|---|\n|GET|/items|\n|POST|/items/{id}|",
+				"readAfterNewPush": "Endpoints:\n\n|Method|Path|\n|---|---|\n|GET|/items|\n|POST|/items/{id}|",
+				"rereadAfterNewPush": "Endpoints:\n\n|Method|Path|\n|---|---|\n|GET|/items|\n|POST|/items/{id}|"
+			},
+			"cloud": {
+				"readBefore": "Endpoints:\nMethod\nPath\nGET\n/items\nPOST\n/items/{id}",
+				"readAfter": "Endpoints:\nMethod\nPath\nGET\n/items\nPOST\n/items/{id}",
+				"rereadAfterPush": "Endpoints:\nMethod\nPath\nGET\n/items\nPOST\n/items/{id}",
+				"readAfterNewPush": "Endpoints:\nMethod\nPath\nGET\n/items\nPOST\n/items/{id}",
+				"rereadAfterNewPush": "Endpoints:\nMethod\nPath\nGET\n/items\nPOST\n/items/{id}"
+			}
+		},
+		"inline-code-braces": {
+			"markdown": "Call `GET /items/{id}` and check `ok`.",
+			"server": {
+				"readBefore": "Call `GET /items/{id`} and check `ok`.",
+				"readAfter": "Call `GET /items/{id`} and check `ok`.",
+				"rereadAfterPush": "Call `GET /items/{id`} and check `ok`.",
+				"readAfterNewPush": "Call `GET /items/{id`} and check `ok`.",
+				"rereadAfterNewPush": "Call `GET /items/{id`} and check `ok`."
+			},
+			"cloud": {
+				"readBefore": "Call \nGET /items/{id}\n and check \nok\n.",
+				"readAfter": "Call \nGET /items/{id}\n and check \nok\n.",
+				"rereadAfterPush": "Call \nGET /items/{id}\n and check \nok\n.",
+				"readAfterNewPush": "Call \nGET /items/{id}\n and check \nok\n.",
+				"rereadAfterNewPush": "Call \nGET /items/{id}\n and check \nok\n."
+			}
+		},
+		"malformed-bold-bullet": {
+			"markdown": "Fields:\n\n- **Label*: value\n- **Other**: plain",
+			"server": {
+				"readBefore": "Fields:\n  - __Label**: value\n  - **Other*: plain",
+				"readAfter": "Fields:\n- **Label*: value\n- **Other**: plain",
+				"rereadAfterPush": "Fields:\n- **Label*: value\n- **Other**: plain",
+				"readAfterNewPush": "Fields:\n- **Label*: value\n- **Other**: plain",
+				"rereadAfterNewPush": "Fields:\n- **Label*: value\n- **Other**: plain"
+			},
+			"cloud": {
+				"readBefore": "Fields:\n**Label*: value\nOther\n: plain",
+				"readAfter": "Fields:\n**Label*: value\nOther\n: plain",
+				"rereadAfterPush": "Fields:\n**Label*: value\nOther\n: plain",
+				"readAfterNewPush": "Fields:\n**Label*: value\nOther\n: plain",
+				"rereadAfterNewPush": "Fields:\n**Label*: value\nOther\n: plain"
+			}
+		},
+		"loose-nested-list": {
+			"markdown": "Notes:\n\n- First point\n\n  - Nested point\n\n- Second point",
+			"server": {
+				"readBefore": "Notes:\n- First point\n      - Nested point\n- Second point",
+				"readAfter": "Notes:\n- First point\n  - Nested point\n- Second point",
+				"rereadAfterPush": "Notes:\n- First point\n  - Nested point\n- Second point",
+				"readAfterNewPush": "Notes:\n- First point\n  - Nested point\n- Second point",
+				"rereadAfterNewPush": "Notes:\n- First point\n  - Nested point\n- Second point"
+			},
+			"cloud": {
+				"readBefore": "Notes:\nFirst point\n  - Nested point\nSecond point",
+				"readAfter": "Notes:\nFirst point\n  - Nested point\nSecond point",
+				"rereadAfterPush": "Notes:\nFirst point\n  - Nested point\nSecond point",
+				"readAfterNewPush": "Notes:\nFirst point\nNested point\nSecond point",
+				"rereadAfterNewPush": "Notes:\nFirst point\nNested point\nSecond point"
+			}
+		},
+		"snake-case": {
+			"markdown": "Set `max_retries` and my_var_name; see _emphasis_ and __init__.",
+			"server": {
+				"readBefore": "Set `max_retries` and my\\*var\\*name; see *emphasis* and **init**.",
+				"readAfter": "Set `max_retries` and my\\_var\\_name; see *emphasis* and **init**.",
+				"rereadAfterPush": "Set `max_retries` and my\\_var\\_name; see *emphasis* and **init**.",
+				"readAfterNewPush": "Set `max_retries` and my\\_var\\_name; see *emphasis* and **init**.",
+				"rereadAfterNewPush": "Set `max_retries` and my\\_var\\_name; see *emphasis* and **init**."
+			},
+			"cloud": {
+				"readBefore": "Set \nmax_retries\n and my_var_name; see _emphasis_ and __init__.",
+				"readAfter": "Set \nmax_retries\n and my_var_name; see _emphasis_ and __init__.",
+				"rereadAfterPush": "Set \nmax_retries\n and my_var_name; see _emphasis_ and __init__.",
+				"readAfterNewPush": "Set \nmax_retries\n and my_var_name; see _emphasis_ and __init__.",
+				"rereadAfterNewPush": "Set \nmax_retries\n and my_var_name; see _emphasis_ and __init__."
+			}
 		}
 	}
 }
