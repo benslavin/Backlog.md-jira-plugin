@@ -5,7 +5,7 @@ status: In Progress
 assignee:
   - '@claude'
 created_date: '2026-12-10 14:29'
-updated_date: '2026-12-10 14:59'
+updated_date: '2026-12-10 15:01'
 labels:
   - mcp
   - bug
@@ -27,7 +27,7 @@ backlog-jira map-assignees looks up Jira users through JiraClient.searchUsers, w
 - [x] #3 A search that finds no user, or a project the user cannot be assigned in, is reported clearly instead of failing with an unknown-tool error
 - [x] #4 Tests cover the tool name and arguments sent, a match, no match and a tool error
 - [ ] #5 Checked live: map-assignees maps a Backlog assignee to a real Jira user, and a following push assigns the issue to that user
-- [ ] #6 bun test, check, check:types and check:dist pass
+- [x] #6 bun test, check, check:types and check:dist pass
 <!-- AC:END -->
 
 ## Implementation Plan
