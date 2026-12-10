@@ -4,6 +4,8 @@ This project is a fork of [eciuca/Backlog.md-jira-plugin](https://github.com/eci
 
 ## [Unreleased]
 
+## [0.4.2] - 2026-12-10
+
 ### Fixed
 
 - Acceptance criteria are no longer rewritten or unticked because of how Jira Cloud reads them back. With 0.4.1 on Jira Cloud, unedited tasks were still pulled under `prefer-backlog` and `prefer-jira`, and tasks edited locally became conflicts: each pull turned `- [x] #1 text` into `- [ ] #1 -text`, adding a dash and losing every tick. Jira Cloud renders a ticked task item as wiki strikethrough (`* -text-`, as Atlassian's ADF-to-wiki encoder writes it) when the description is read through REST v2, which MCP Atlassian (0.23.1 and 0.24.10 alike) returns as `- -text-` with no tick; 0.4.0 stored `text-` and 0.4.1 `-text`, which no longer matched the task's `text`, so the pull removed every criterion and added Jira's back unticked. This most likely also explains the stray trailing `-` that 0.4.0 left on some criteria. Now:
@@ -133,7 +135,8 @@ First fork release. Forked from upstream `main` at `6c77390` (2025-10-28), which
 
 Last upstream release, published to npm as `backlog-jira`. See the upstream repository for earlier history.
 
-[Unreleased]: https://github.com/benslavin/Backlog.md-jira-plugin/compare/v0.4.1...HEAD
+[Unreleased]: https://github.com/benslavin/Backlog.md-jira-plugin/compare/v0.4.2...HEAD
+[0.4.2]: https://github.com/benslavin/Backlog.md-jira-plugin/compare/v0.4.1...v0.4.2
 [0.4.1]: https://github.com/benslavin/Backlog.md-jira-plugin/compare/v0.4.0...v0.4.1
 [0.4.0]: https://github.com/benslavin/Backlog.md-jira-plugin/compare/v0.3.5...v0.4.0
 [0.3.5]: https://github.com/benslavin/Backlog.md-jira-plugin/compare/v0.3.4...v0.3.5
