@@ -4,6 +4,8 @@ This project is a fork of [eciuca/Backlog.md-jira-plugin](https://github.com/eci
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-10
+
 ### Changed
 
 - Every command runs MCP Atlassian 0.24.10, pinned by digest (`ghcr.io/sooperset/mcp-atlassian:0.24.10@sha256:e8e3f1be…`), instead of `ghcr.io/sooperset/mcp-atlassian:latest`, whose version depended on each machine's Docker cache (0.23.1 on a stale cache, 0.24.10 on a fresh pull). `mcp.dockerImage` in `.backlog-jira/config.json` runs another image, and `backlog-jira doctor` reports the image in use and warns when it is not the tested default. MCP Atlassian 0.24.0 and later honour `REQUESTS_CA_BUNDLE` and `CURL_CA_BUNDLE` (see the README for passing a CA bundle into the container).
@@ -107,7 +109,8 @@ First fork release. Forked from upstream `main` at `6c77390` (2025-10-28), which
 
 Last upstream release, published to npm as `backlog-jira`. See the upstream repository for earlier history.
 
-[Unreleased]: https://github.com/benslavin/Backlog.md-jira-plugin/compare/v0.3.5...HEAD
+[Unreleased]: https://github.com/benslavin/Backlog.md-jira-plugin/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/benslavin/Backlog.md-jira-plugin/compare/v0.3.5...v0.4.0
 [0.3.5]: https://github.com/benslavin/Backlog.md-jira-plugin/compare/v0.3.4...v0.3.5
 [0.3.4]: https://github.com/benslavin/Backlog.md-jira-plugin/compare/v0.3.3...v0.3.4
 [0.3.3]: https://github.com/benslavin/Backlog.md-jira-plugin/compare/v0.3.2...v0.3.3
