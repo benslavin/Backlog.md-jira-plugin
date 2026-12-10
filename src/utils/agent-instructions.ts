@@ -246,7 +246,8 @@ backlog-jira configure --step status
 The plugin can sync acceptance criteria between Backlog.md and Jira:
 
 - Backlog.md uses \`- [ ] #N criterion\` format
-- Jira uses subtasks or checklist custom field (if available)
+- Jira holds them in the issue description, as a task list under \`Acceptance Criteria:\`
+- Ticks are not read back from Jira text that cannot carry them (Jira Cloud descriptions as MCP Atlassian returns them, plain bullets): the task keeps its ticks, and a tick-only difference is never a Jira change. Tick criteria in Backlog (\`backlog task edit <id> --check-ac <n>\`) and push; criteria text added, removed or edited in Jira is still pulled
 - Enable with: \`backlog-jira configure --non-interactive --enable-annotations\`
 
 ## Best Practices

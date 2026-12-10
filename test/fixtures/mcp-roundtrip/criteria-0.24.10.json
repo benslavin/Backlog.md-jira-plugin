@@ -1,0 +1,53 @@
+{
+	"version": "0.24.10",
+	"cases": {
+		"ticked-with-plan-and-notes": {
+			"markdown": "Some text.\n\nAcceptance Criteria:\n- [x] Done one.\n- [x] Also done.\n\nImplementation Plan:\n1. Step one\n2. Step two\n\nImplementation Notes:\n- Added X\n- Tested Y",
+			"server": {
+				"stored": "Some text.\n\nAcceptance Criteria:\n* [x] Done one.\n* [x] Also done.\n\nImplementation Plan:\n# Step one\n# Step two\n\nImplementation Notes:\n* Added X\n* Tested Y",
+				"read": "Some text.\n\nAcceptance Criteria:\n- x Done one.\n- x Also done.\n\nImplementation Plan:\n1. Step one\n1. Step two\n\nImplementation Notes:\n- Added X\n- Tested Y",
+				"reread": "Some text.\n\nAcceptance Criteria:\n- x Done one.\n- x Also done.\n\nImplementation Plan:\n1. Step one\n1. Step two\n\nImplementation Notes:\n- Added X\n- Tested Y"
+			},
+			"cloud": {
+				"read": "Some text.\nAcceptance Criteria:\nDone one.\nAlso done.\nImplementation Plan:\nStep one\nStep two\nImplementation Notes:\nAdded X\nTested Y",
+				"reread": "Some text.\nAcceptance Criteria:\nDone one.\nAlso done.\nImplementation Plan:\nStep one\nStep two\nImplementation Notes:\nAdded X\nTested Y"
+			}
+		},
+		"mixed-ticks": {
+			"markdown": "Acceptance Criteria:\n- [x] Done one.\n- [ ] Not yet.",
+			"server": {
+				"stored": "Acceptance Criteria:\n* [x] Done one.\n* [ ] Not yet.",
+				"read": "Acceptance Criteria:\n- x Done one.\n-   Not yet.",
+				"reread": "Acceptance Criteria:\n- x Done one.\n-   Not yet."
+			},
+			"cloud": {
+				"read": "Acceptance Criteria:\nDone one.\nNot yet.",
+				"reread": "Acceptance Criteria:\nDone one.\nNot yet."
+			}
+		},
+		"inline-marks": {
+			"markdown": "Some text.\n\nAcceptance Criteria:\n- [x] Run `bun test` and **check** the [docs](https://example.com/docs).\n- [ ] Second\n\nImplementation Notes:\nDone.",
+			"server": {
+				"stored": "Some text.\n\nAcceptance Criteria:\n* [x] Run {{bun test}} and *check* the [docs|https://example.com/docs].\n* [ ] Second\n\nImplementation Notes:\nDone.",
+				"read": "Some text.\n\nAcceptance Criteria:\n- x Run `bun test` and **check** the [docs](https://example.com/docs).\n-   Second\n\nImplementation Notes:\nDone.",
+				"reread": "Some text.\n\nAcceptance Criteria:\n- x Run `bun test` and **check** the [docs](https://example.com/docs).\n-   Second\n\nImplementation Notes:\nDone."
+			},
+			"cloud": {
+				"read": "Some text.\nAcceptance Criteria:\nRun \nbun test\n and \ncheck\n the \ndocs\n.\nSecond\nImplementation Notes:\nDone.",
+				"reread": "Some text.\nAcceptance Criteria:\nRun \nbun test\n and \ncheck\n the \ndocs\n.\nSecond\nImplementation Notes:\nDone."
+			}
+		},
+		"trailing-dash": {
+			"markdown": "Acceptance Criteria:\n- [x] Done one -\n- [ ] Not yet",
+			"server": {
+				"stored": "Acceptance Criteria:\n* [x] Done one -\n* [ ] Not yet",
+				"read": "Acceptance Criteria:\n- x Done one -\n-   Not yet",
+				"reread": "Acceptance Criteria:\n- x Done one -\n-   Not yet"
+			},
+			"cloud": {
+				"read": "Acceptance Criteria:\nDone one -\nNot yet",
+				"reread": "Acceptance Criteria:\nDone one -\nNot yet"
+			}
+		}
+	}
+}

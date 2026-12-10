@@ -27,7 +27,7 @@ The Backlog.md Jira plugin enables seamless bidirectional synchronization betwee
 ### What Does It Do?
 
 - **🔄 Bidirectional Sync**: Keep Backlog tasks and Jira issues in sync automatically
-- **✅ Acceptance Criteria**: Sync acceptance criteria with full checked/unchecked state
+- **✅ Acceptance Criteria**: Sync acceptance criteria with their checked/unchecked state (pushed to Jira; on Jira Cloud ticks are not read back, so the task keeps its own)
 - **📊 Status Mapping**: Flexible status mapping with project-specific overrides
 - **🔍 Conflict Detection**: Field-level conflict detection with multiple resolution strategies
 - **📝 Field Mapping**: Sync titles, descriptions, statuses, priorities, assignees and labels; sync additional Jira fields (story points, fix versions, custom fields) with configurable [custom field mappings](#custom-field-mappings), including your own priority values
@@ -918,7 +918,7 @@ backlog-jira pull task-123 --force
 - Status → Status
 - Assignee → Assignee
 - Labels → Labels
-- Acceptance Criteria → Parsed from description
+- Acceptance Criteria → Parsed from description (ticks are kept from the task when Jira's text cannot carry them; see [AC Sync Guide](docs/acceptance-criteria-sync.md#reading-criteria-back-from-jira))
 
 #### Import Mode
 

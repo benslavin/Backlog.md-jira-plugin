@@ -42,6 +42,10 @@ export interface NormalizedPayload {
 	assignee?: string;
 	// AC is Backlog-specific but we normalize it for comparison
 	acceptanceCriteria: Array<{ text: string; checked: boolean }>;
+	// Set on Jira payloads whose description text cannot carry tick state
+	// (see readAcceptanceCriteria): every criterion then reads unticked
+	// and ticks are not compared. Never hashed, so hashes are unchanged.
+	acceptanceCriteriaTicks?: "unknown";
 	// Values of user-defined field mappings, keyed by Backlog target, in
 	// canonical Backlog representation. Omitted when no mappings apply so
 	// hashes for users without fieldMappings are unchanged.
@@ -140,6 +144,7 @@ export function normalizeJiraIssue(
 		"fieldMappings" | "statusMapping" | "sprint" | "parentLinks"
 	>,
 ): NormalizedPayload {
+	const criteria = readAcceptanceCriteria(issue.description || "");
 	const payload: NormalizedPayload = {
 		title: issue.summary.trim(),
 		description: (issue.description || "").trim(),
@@ -154,8 +159,9 @@ export function normalizeJiraIssue(
 		labels: (issue.labels || []).map((l) => l.toLowerCase()).sort(),
 		assignee: issue.assignee?.trim().toLowerCase(),
 		// Jira doesn't have AC, so we extract from description if formatted
-		acceptanceCriteria: extractAcceptanceCriteria(issue.description || ""),
+		acceptanceCriteria: criteria.criteria,
 	};
+	if (!criteria.ticksKnown) payload.acceptanceCriteriaTicks = "unknown";
 	if (options?.parentLinks ?? parentLinksEnabled()) {
 		payload.parent = jiraParentValue(issue);
 	}
@@ -277,40 +283,218 @@ export function mergeDescriptionWithAc(
 	return fullDescription;
 }
 
+/** Acceptance criteria read from a Jira description */
+export interface ReadCriteria {
+	criteria: Array<{ text: string; checked: boolean }>;
+	/**
+	 * Whether the text carried every criterion's tick. MCP Atlassian returns
+	 * descriptions as text that drops them: adf_to_text (Jira Cloud) writes
+	 * task items as bare lines, and a plain bullet has no tick either. The
+	 * criteria then all read unticked, and the ticks are unknown.
+	 */
+	ticksKnown: boolean;
+}
+
+/** A line holding only the "Acceptance Criteria" heading */
+const AC_HEADING_LINE = /^[ \t#*_]*acceptance criteria[ \t]*:?[ \t*_]*$/im;
+/** The heading anywhere in the text, as earlier versions matched it */
+const AC_HEADING_INLINE = /acceptance criteria:?/i;
+/** Headings of the sections push writes after the acceptance criteria */
+const AC_SECTION_END =
+	/^[ \t#*_]*(?:implementation plan|implementation notes|definition of done)[ \t]*:?[ \t*_]*$/i;
+
 /**
- * Extract acceptance criteria from Jira description
- * Looks for patterns like "Acceptance Criteria:" followed by bullet points
+ * The lines of the acceptance criteria section: from the heading to the
+ * first blank line or the next section heading. adf_to_text joins blocks
+ * with a single newline, so on Jira Cloud the section only ends at the next
+ * heading (or the end of the description). Null when there is no section;
+ * `ownLine` tells whether the heading stood on a line of its own.
  */
-function extractAcceptanceCriteria(
+function acceptanceCriteriaLines(
 	description: string,
-): Array<{ text: string; checked: boolean }> {
-	const criteria: Array<{ text: string; checked: boolean }> = [];
+): { lines: string[]; ownLine: boolean } | null {
+	const text = description.replace(/\r\n?/g, "\n");
+	const ownLine = AC_HEADING_LINE.exec(text);
+	const heading = ownLine ?? AC_HEADING_INLINE.exec(text);
+	if (!heading) return null;
+	const lines: string[] = [];
+	const rest = text.slice(heading.index + heading[0].length);
+	for (const line of rest.split("\n")) {
+		if (!line.trim()) {
+			if (lines.length > 0) break;
+			continue;
+		}
+		if (AC_SECTION_END.test(line)) break;
+		lines.push(line);
+	}
+	return { lines, ownLine: ownLine !== null };
+}
 
-	// Look for AC section
-	const acMatch = description.match(
-		/acceptance criteria:?\s*([\s\S]*?)(?=\n\n|$)/i,
-	);
-	if (!acMatch) return criteria;
+type CriterionLine =
+	| { kind: "ticked" | "unticked" | "bullet"; text: string }
+	| { kind: "text"; text: string };
 
-	const acSection = acMatch[1];
-	const lines = acSection.split("\n");
+function parseCriterionLine(line: string): CriterionLine {
+	// Markdown task list items, as push writes them
+	const box = line.match(/^\s*(?:[-*•+]\s*)?\[([xX ])\]\s*(.*)$/);
+	if (box) {
+		return { kind: box[1] === " " ? "unticked" : "ticked", text: box[2] };
+	}
+	// MCP Atlassian's wiki-to-Markdown converter (Jira Server/Data Center)
+	// reads `* [x] text` back as `- x text` and `* [ ] text` as `-   text`
+	const wikiTicked = line.match(/^\s*[-*] x (.*)$/);
+	if (wikiTicked) return { kind: "ticked", text: wikiTicked[1] };
+	const wikiUnticked = line.match(/^\s*[-*] {3}(\S.*)$/);
+	if (wikiUnticked) return { kind: "unticked", text: wikiUnticked[1] };
+	// `*` and `+` need a space, so a line starting with **bold** is not one
+	const bullet = line.match(/^\s*(?:[-•]\s*|[*+]\s+)(.+)$/);
+	if (bullet) return { kind: "bullet", text: bullet[1] };
+	return { kind: "text", text: line };
+}
 
+/**
+ * Join the lines adf_to_text splits a paragraph into: it writes each text
+ * node of a paragraph on its own line, so a criterion with `code`, bold or a
+ * link comes back as several lines. A line continues the previous one when
+ * the split falls next to a space or before punctuation.
+ */
+function joinTextNodeLines(lines: string[]): string[] {
+	const joined: string[] = [];
 	for (const line of lines) {
-		// Match checked or unchecked bullet points
-		const checkedMatch = line.match(/^[\s-]*\[x\]\s*(.+)/i);
-		const uncheckedMatch = line.match(/^[\s-]*\[ \]\s*(.+)/i);
-		const bulletMatch = line.match(/^[\s-]*[*•-]\s*(.+)/);
-
-		if (checkedMatch) {
-			criteria.push({ text: checkedMatch[1].trim(), checked: true });
-		} else if (uncheckedMatch) {
-			criteria.push({ text: uncheckedMatch[1].trim(), checked: false });
-		} else if (bulletMatch) {
-			criteria.push({ text: bulletMatch[1].trim(), checked: false });
+		const previous = joined.at(-1);
+		if (
+			previous !== undefined &&
+			(/\s$/.test(previous) || /^\s/.test(line) || /^[.,;:!?)\]]/.test(line))
+		) {
+			joined[joined.length - 1] = previous + line;
+		} else {
+			joined.push(line);
 		}
 	}
+	return joined;
+}
 
-	return criteria;
+/** Criterion text without the stray trailing `-` runs (see criterionKey) */
+function cleanCriterionText(text: string): string {
+	return text
+		.trim()
+		.replace(/(?:\s*-)+$/, "")
+		.trim();
+}
+
+/**
+ * Read acceptance criteria from a Jira description, in any of the forms MCP
+ * Atlassian returns them:
+ * - `- [x] text` / `- [ ] text`: Markdown task items, ticks known;
+ * - `- x text` / `-   text`: the wiki-to-Markdown form, ticks known;
+ * - `- text`: plain bullets, ticks unknown;
+ * - bare lines (adf_to_text on Jira Cloud): ticks unknown. The section ends
+ *   at the next section heading, since there are no blank lines.
+ */
+export function readAcceptanceCriteria(description: string): ReadCriteria {
+	const section = acceptanceCriteriaLines(description);
+	if (!section) return { criteria: [], ticksKnown: true };
+	const { lines, ownLine } = section;
+
+	const parsed = lines.map(parseCriterionLine);
+	const listed = parsed.filter((line) => line.kind !== "text");
+	if (listed.length > 0) {
+		// A list: other lines continue an item (soft line breaks) and are
+		// left out, as they always were
+		const criteria = listed
+			.map((line) => ({
+				text: cleanCriterionText(line.text),
+				checked: line.kind === "ticked",
+			}))
+			.filter((ac) => ac.text.length > 0);
+		return {
+			criteria,
+			ticksKnown: listed.every((line) => line.kind !== "bullet"),
+		};
+	}
+
+	// Bare lines are criteria only under a heading line of its own, not
+	// after a mention of acceptance criteria in running text
+	if (!ownLine) return { criteria: [], ticksKnown: true };
+	const criteria = joinTextNodeLines(lines)
+		.map((line) => ({ text: cleanCriterionText(line), checked: false }))
+		.filter((ac) => ac.text.length > 0);
+	return { criteria, ticksKnown: criteria.length === 0 };
+}
+
+/**
+ * The text a criterion is matched by: trimmed, whitespace collapsed, and
+ * without a trailing `-` and the whitespace around it, so `text -` matches
+ * `text`. With `loose`, used when one side was read from text that cannot
+ * carry Markdown (adf_to_text), inline code, bold markers and link targets
+ * are dropped too.
+ */
+export function criterionKey(text: string, loose = false): string {
+	let key = text;
+	if (loose) {
+		key = key.replace(/\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/\*\*|__|`/g, "");
+	}
+	return cleanCriterionText(key.replace(/\s+/g, " "));
+}
+
+type CriteriaSide = Pick<
+	Partial<NormalizedPayload>,
+	"acceptanceCriteria" | "acceptanceCriteriaTicks"
+>;
+
+/** Whether either side's ticks were not read from Jira (see readAcceptanceCriteria) */
+export function ticksUnknown(...sides: CriteriaSide[]): boolean {
+	return sides.some((side) => side.acceptanceCriteriaTicks === "unknown");
+}
+
+/**
+ * Whether two payloads hold the same acceptance criteria: the same texts in
+ * order (compared by criterionKey) and, when both sides know their ticks,
+ * the same ticks. A side whose ticks are unknown matches any ticks, so a
+ * tick-only difference is never a change read from Jira.
+ */
+export function sameCriteria(a: CriteriaSide, b: CriteriaSide): boolean {
+	const left = a.acceptanceCriteria ?? [];
+	const right = b.acceptanceCriteria ?? [];
+	if (left.length !== right.length) return false;
+	const unknown = ticksUnknown(a, b);
+	return left.every(
+		(ac, i) =>
+			criterionKey(ac.text, unknown) === criterionKey(right[i].text, unknown) &&
+			(unknown || ac.checked === right[i].checked),
+	);
+}
+
+/**
+ * Whether the task's criteria differ from the issue's. As sameCriteria, but
+ * when Jira's ticks are unknown a tick changed in Backlog since its snapshot
+ * (backlogBase) still counts: Jira cannot show whether it holds that tick,
+ * so the change must be pushed rather than taken as matching.
+ */
+export function criteriaDiffer(
+	backlog: CriteriaSide,
+	jira: CriteriaSide,
+	backlogBase?: CriteriaSide | null,
+): boolean {
+	if (!sameCriteria(backlog, jira)) return true;
+	return (
+		ticksUnknown(jira) && !!backlogBase && ticksChanged(backlog, backlogBase)
+	);
+}
+
+/**
+ * Whether a criterion of `current` has a different tick from the criterion
+ * with the same text in `base`
+ */
+function ticksChanged(current: CriteriaSide, base: CriteriaSide): boolean {
+	const baseTicks = new Map<string, boolean>();
+	for (const ac of base.acceptanceCriteria ?? []) {
+		baseTicks.set(criterionKey(ac.text), ac.checked);
+	}
+	return (current.acceptanceCriteria ?? []).some((ac) => {
+		const before = baseTicks.get(criterionKey(ac.text));
+		return before !== undefined && before !== ac.checked;
+	});
 }
 
 /**
@@ -368,12 +552,8 @@ export function comparePayloads(
 	if (JSON.stringify(a.labels) !== JSON.stringify(b.labels)) {
 		changes.push("labels");
 	}
-	if (
-		JSON.stringify(a.acceptanceCriteria) !==
-		JSON.stringify(b.acceptanceCriteria)
-	) {
-		changes.push("acceptanceCriteria");
-	}
+	// By text, and by tick only when both sides know their ticks
+	if (!sameCriteria(a, b)) changes.push("acceptanceCriteria");
 
 	const mappedKeys = new Set([
 		...Object.keys(a.mappedFields ?? {}),
@@ -422,19 +602,24 @@ export function backlogDescriptionForJira(task: BacklogTask): string {
  * comparePayloads, except that:
  * - descriptions are compared with whitespace normalized, the Backlog side
  *   as push writes it to Jira (backlogJiraDescription) when given;
- * - a Jira assignee matches the Backlog assignee it maps to, as pull reads it.
+ * - a Jira assignee matches the Backlog assignee it maps to, as pull reads it;
+ * - when the Jira ticks are unknown (see readAcceptanceCriteria), criteria
+ *   match on text, unless a tick changed in Backlog since its snapshot
+ *   (backlogBase): Jira cannot show whether it holds that tick, so the
+ *   change is kept for push rather than taken as matching.
  */
 export function compareSides(
 	backlog: NormalizedPayload,
 	jira: NormalizedPayload,
 	backlogJiraDescription?: string,
+	backlogBase?: Partial<NormalizedPayload> | null,
 ): string[] {
 	const sameAssignee =
 		backlog.assignee === jira.assignee ||
 		(!!backlog.assignee &&
 			!!jira.assignee &&
 			mapJiraUserToBacklog(jira.assignee)?.toLowerCase() === backlog.assignee);
-	return comparePayloads(
+	const differing = comparePayloads(
 		{
 			...backlog,
 			description: normalizeDescriptionWhitespace(
@@ -447,4 +632,11 @@ export function compareSides(
 			assignee: sameAssignee ? backlog.assignee : jira.assignee,
 		},
 	);
+	if (
+		!differing.includes("acceptanceCriteria") &&
+		criteriaDiffer(backlog, jira, backlogBase)
+	) {
+		differing.push("acceptanceCriteria");
+	}
+	return differing;
 }

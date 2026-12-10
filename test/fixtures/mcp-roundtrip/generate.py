@@ -22,6 +22,16 @@ Run from the repository root (no Jira needed):
 The first writes /w/old-writes.json (not committed), the second
 /w/roundtrip-0.24.10.json, which src/utils/mcp-roundtrip.test.ts checks.
 Delete old-writes.json afterwards.
+
+Acceptance criteria are recorded separately, from criteria.json (each a
+description as push writes it, criteria as `- [x]`/`- [ ]` task items):
+
+  docker run --rm -v "$PWD/test/fixtures/mcp-roundtrip:/w" --entrypoint python \
+    ghcr.io/sooperset/mcp-atlassian:0.24.10 -I /w/generate.py criteria 0.24.10
+
+This writes /w/criteria-0.24.10.json, which the acceptance-criteria*.test.ts
+files in src/commands check: for each side, what is stored, what is read
+back, and what is read back after that read is pushed again.
 """
 
 import importlib.metadata
@@ -67,7 +77,40 @@ def version():
     return given
 
 
+def record_criteria():
+    with open(f"{DIR}/criteria.json") as f:
+        descriptions = json.load(f)
+    cases = {}
+    for name, markdown in descriptions.items():
+        wiki = write_server(markdown)
+        server_read = read_server(wiki)
+        cloud_read = read_cloud(to_adf(markdown))
+        cases[name] = {
+            "markdown": markdown,
+            "server": {
+                "stored": wiki,
+                "read": server_read,
+                "reread": read_server(write_server(server_read)),
+            },
+            "cloud": {
+                "read": cloud_read,
+                "reread": read_cloud(to_adf(cloud_read)),
+            },
+        }
+    with open(f"{DIR}/criteria-{version()}.json", "w") as f:
+        json.dump(
+            {"version": version(), "cases": cases},
+            f,
+            indent="\t",
+            ensure_ascii=False,
+        )
+        f.write("\n")
+
+
 def main(mode):
+    if mode == "criteria":
+        record_criteria()
+        return
     with open(f"{DIR}/descriptions.json") as f:
         descriptions = json.load(f)
     if mode == "write":

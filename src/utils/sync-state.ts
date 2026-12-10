@@ -95,6 +95,7 @@ export function classifySyncState(
 		currentPayloads.backlog,
 		currentPayloads.jira,
 		options?.backlogJiraDescription,
+		backlogSnapshot ? parseSnapshotPayload(backlogSnapshot) : null,
 	);
 	if (differing.length > 0) return result;
 
@@ -429,7 +430,13 @@ function getMappingDirections(
  *
  * A side whose payload is identical to its own snapshot payload is also not
  * treated as changed, even if its hash differs from the synced hash. This
- * happens when a pushed value comes back from Jira in a different form.
+ * happens when a pushed value comes back from Jira in a different form, and
+ * applies without field mappings too: push and pull store both snapshots
+ * under the synced hash, and a description read back from Jira (with
+ * acceptance criteria that lost their ticks, see readAcceptanceCriteria)
+ * never hashes as the task does. Every pushed task otherwise looked changed
+ * in Jira and was pulled back unticked, and every pulled task looked changed
+ * in Backlog and was pushed back.
  */
 export function applyMappingDirections(
 	current: { backlog: NormalizedPayload; jira: NormalizedPayload },
@@ -444,7 +451,6 @@ export function applyMappingDirections(
 	restorePush: boolean;
 } {
 	const result = { ...changed, restorePull: false, restorePush: false };
-	if (directions.size === 0) return result;
 
 	// Fields that differ from the side's own snapshot payload, or null when
 	// the snapshot payload is unavailable

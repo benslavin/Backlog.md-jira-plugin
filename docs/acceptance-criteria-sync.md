@@ -44,11 +44,27 @@ When pushing a task to Jira:
 ### Pull (Jira → Backlog)
 
 When pulling a Jira issue to Backlog:
-1. The "Acceptance Criteria:" section is extracted from the Jira description
-2. All existing AC in the Backlog task are removed
-3. New AC are added from the extracted section
-4. Checked items are marked with `--check-ac` CLI flag
-5. The description is updated without the AC section (AC stored separately)
+1. The "Acceptance Criteria:" section is extracted from the Jira description (see [Reading criteria back from Jira](#reading-criteria-back-from-jira))
+2. Criteria are matched with the task's by text. When they all match, only ticks Jira's text carries are checked or unchecked (`--check-ac` / `--uncheck-ac`); nothing is removed or re-added
+3. When criteria were added, removed or edited in Jira, the task's criteria are replaced by Jira's. A criterion whose text is unchanged keeps the task's text and, when Jira's text cannot carry ticks, the task's tick
+4. The description is updated without the AC section (AC stored separately)
+
+### Reading criteria back from Jira
+
+Push writes the criteria as a Markdown task list, and Jira stores the ticks (a task list with `DONE` items on Jira Cloud, `* [x]` wiki markup on Server/Data Center). MCP Atlassian returns the description as text, and not every form of that text carries the ticks:
+
+| Description text read back | Example | Ticks |
+|---|---|---|
+| Markdown task items | `- [x] Done one.` / `- [ ] Not yet.` | read |
+| Server/Data Center (wiki converted to Markdown) | `- x Done one.` / `-   Not yet.` | read |
+| Plain bullets | `- Done one.` | not carried |
+| Jira Cloud (`adf_to_text`) | `Done one.` on a line of its own, no bullet | not carried |
+
+On Jira Cloud, `adf_to_text` also joins every block with a single newline, so the criteria section ends at the next section heading (`Implementation Plan:`, `Implementation Notes:`) rather than at a blank line, and a criterion with inline code, bold or a link comes back split over several lines, which are joined again.
+
+**Tick state is not read back from text that cannot carry it, and the task's ticks are kept.** Ticks are then not compared at all: a tick-only difference is never a Jira-side change, so `sync --strategy prefer-jira` and `pull` leave the task's ticks alone. Tick criteria in Backlog (`backlog task edit <id> --check-ac <n>`): a tick changed in Backlog is still detected and pushed. Criteria text added, removed or edited in Jira still reaches the task.
+
+Criteria are matched by text with whitespace collapsed and without a trailing `-` (so `Done one -` matches `Done one`). Against Jira Cloud text, inline code and bold markers and link targets are ignored too, as that text cannot carry them.
 
 ### Bidirectional Sync
 
@@ -61,7 +77,7 @@ The sync command uses the same logic as push/pull depending on which side change
 
 ### Multiple AC Sections
 
-If a Jira description contains multiple "Acceptance Criteria:" sections, only the last one is recognized. Previous sections are treated as regular description text.
+If a Jira description contains multiple "Acceptance Criteria:" sections, only the first one is read: the first heading on a line of its own, or else the first mention of "Acceptance Criteria". After a mention in running text, only list items are read as criteria, never bare lines.
 
 ### AC in Middle of Description
 
@@ -100,13 +116,10 @@ All variations are recognized.
 
 ### Sync Strategy
 
-The current implementation uses a **simple replacement strategy**:
-1. Compare AC lists between Backlog and Jira
-2. If different, remove all Backlog AC
-3. Add all AC from Jira
-4. Check the appropriate ones
-
-This ensures consistency but may not preserve manual edits during conflicts.
+On pull:
+1. Compare AC lists between Backlog and Jira by text
+2. If only ticks differ, check or uncheck them (when Jira's text carries ticks)
+3. If texts differ, remove all Backlog AC and add Jira's, keeping the task's text and tick for criteria whose text is unchanged
 
 ### Future Enhancements
 
@@ -170,10 +183,11 @@ Acceptance Criteria:
 
 ## Limitations
 
-1. **No partial sync**: AC changes always result in full replacement
-2. **Numbering lost**: AC numbers (#1, #2) in Backlog not preserved in Jira
-3. **Order dependency**: AC must appear in same order to avoid unnecessary updates
-4. **Text-only**: No support for rich formatting in AC text
+1. **No partial sync**: AC text changes result in full replacement (tick-only changes do not)
+2. **Ticks from Jira Cloud**: a criterion ticked or unticked in Jira Cloud's UI does not reach the task, as the description text MCP Atlassian returns does not carry ticks. Tick criteria in Backlog
+3. **Numbering lost**: AC numbers (#1, #2) in Backlog not preserved in Jira
+4. **Order dependency**: AC must appear in same order to avoid unnecessary updates
+5. **Text-only**: No support for rich formatting in AC text
 
 ## Testing
 
@@ -230,4 +244,5 @@ To test AC synchronization:
 ### Checked state not preserved
 
 - Verify checkbox format: `- [x]` for checked, `- [ ]` for unchecked
+- On Jira Cloud, ticks set in Jira are not read back (see [Reading criteria back from Jira](#reading-criteria-back-from-jira)): tick criteria in Backlog and push
 - Check logs for AC sync operations during pull

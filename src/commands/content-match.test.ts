@@ -159,14 +159,15 @@ describe.skipIf(!hasBacklogCli)("tasks whose content already matches", () => {
 		jiraWrites.length = 0;
 	});
 
-	it("rebaselines after the import instead of pushing identical content", async () => {
+	it("does not push identical content back after the import", async () => {
 		// The import stores both snapshots with the Jira hash, and the Jira
 		// description carries the acceptance criteria, so the Backlog side
-		// looked changed and 0.3.4 pushed it back unchanged
+		// looked changed and 0.3.4 pushed it back unchanged. Its payload is
+		// the one stored in its snapshot, so it is in sync.
 		const result = await sync();
 
 		expect(result.synced).toEqual([]);
-		expect(result.rebaselined).toEqual([taskId]);
+		expect(result.skipped).toEqual([taskId]);
 		expect(jiraWrites).toEqual([]);
 		expect((await sync()).skipped).toEqual([taskId]);
 	});

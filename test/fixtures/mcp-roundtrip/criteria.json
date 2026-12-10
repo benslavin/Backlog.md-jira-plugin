@@ -1,0 +1,6 @@
+{
+	"ticked-with-plan-and-notes": "Some text.\n\nAcceptance Criteria:\n- [x] Done one.\n- [x] Also done.\n\nImplementation Plan:\n1. Step one\n2. Step two\n\nImplementation Notes:\n- Added X\n- Tested Y",
+	"mixed-ticks": "Acceptance Criteria:\n- [x] Done one.\n- [ ] Not yet.",
+	"inline-marks": "Some text.\n\nAcceptance Criteria:\n- [x] Run `bun test` and **check** the [docs](https://example.com/docs).\n- [ ] Second\n\nImplementation Notes:\nDone.",
+	"trailing-dash": "Acceptance Criteria:\n- [x] Done one -\n- [ ] Not yet"
+}

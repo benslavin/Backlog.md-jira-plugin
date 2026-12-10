@@ -38,8 +38,10 @@ import {
 import {
 	backlogDescriptionForJira,
 	computeHash,
+	criterionKey,
 	normalizeBacklogTask,
 	normalizeJiraIssue,
+	readAcceptanceCriteria,
 	stripAcceptanceCriteriaFromDescription,
 } from "../utils/normalizer.ts";
 import { getIssueParent } from "../utils/parent-payload.ts";
@@ -944,7 +946,16 @@ function applyMappedFrontmatter(
 
 /**
  * Sync acceptance criteria from Jira to Backlog
- * Returns operations needed to align Backlog AC with Jira AC
+ * Returns operations needed to align Backlog AC with Jira AC.
+ *
+ * Criteria are matched by text (criterionKey). When Jira's text cannot carry
+ * ticks (see readAcceptanceCriteria) the task's ticks are kept:
+ * - the same criteria: nothing changes, whatever the ticks;
+ * - the same criteria with ticks Jira does carry: only the ticks that differ
+ *   are checked or unchecked;
+ * - criteria added, removed or edited in Jira: the list is replaced, and a
+ *   criterion whose text is unchanged keeps the task's text and, when Jira's
+ *   ticks are unknown, the task's tick.
  */
 function syncAcceptanceCriteria(
 	issue: JiraIssue,
@@ -956,43 +967,46 @@ function syncAcceptanceCriteria(
 	uncheckAc?: number[];
 } {
 	// Extract AC from Jira description
-	const jiraAc = normalizeJiraIssue(issue).acceptanceCriteria;
+	const read = readAcceptanceCriteria(issue.description || "");
+	const jiraAc = read.criteria;
 	const backlogAc = currentTask.acceptanceCriteria || [];
-
-	// If AC are identical, no sync needed
-	if (JSON.stringify(jiraAc) === JSON.stringify(backlogAc)) {
-		return {};
-	}
+	const unknown = !read.ticksKnown;
+	const key = (text: string) => criterionKey(text, unknown);
 
 	const addAc: string[] = [];
 	const removeAc: number[] = [];
 	const checkAc: number[] = [];
 	const uncheckAc: number[] = [];
 
-	// Simple approach: If AC lists are different, replace entirely
-	// Remove all existing AC and add new ones
-	if (
-		jiraAc.length !== backlogAc.length ||
-		JSON.stringify(jiraAc) !== JSON.stringify(backlogAc)
-	) {
-		// Remove all existing AC (in reverse order to avoid index issues)
+	const sameTexts =
+		jiraAc.length === backlogAc.length &&
+		jiraAc.every((ac, i) => key(ac.text) === key(backlogAc[i].text));
+
+	if (sameTexts) {
+		// Only ticks can differ, and only Jira text that carries them counts
+		if (!unknown) {
+			for (let i = 0; i < jiraAc.length; i++) {
+				if (jiraAc[i].checked === backlogAc[i].checked) continue;
+				(jiraAc[i].checked ? checkAc : uncheckAc).push(i + 1);
+			}
+		}
+	} else {
+		// Criteria changed in Jira: replace the list. Remove all existing AC
+		// (in reverse order to avoid index issues), then add Jira's.
 		for (let i = backlogAc.length; i > 0; i--) {
 			removeAc.push(i);
 		}
 
-		// Add all Jira AC
-		for (const ac of jiraAc) {
-			addAc.push(ac.text);
-		}
-
-		// Note: The checked state will be handled after AC are added
-		// We'll need to check the ones that should be checked
-		for (let i = 0; i < jiraAc.length; i++) {
-			if (jiraAc[i].checked) {
-				// AC indices are 1-based, and they'll be added in order
-				checkAc.push(i + 1);
-			}
-		}
+		// Criteria Jira still holds unchanged, by text, each matched once
+		const unmatched = [...backlogAc];
+		jiraAc.forEach((ac, i) => {
+			const found = unmatched.findIndex((b) => key(b.text) === key(ac.text));
+			const kept = found >= 0 ? unmatched.splice(found, 1)[0] : undefined;
+			addAc.push(kept ? kept.text : ac.text);
+			const checked = unknown ? (kept?.checked ?? false) : ac.checked;
+			// AC indices are 1-based, and they'll be added in order
+			if (checked) checkAc.push(i + 1);
+		});
 	}
 
 	logger.debug(
@@ -1000,15 +1014,23 @@ function syncAcceptanceCriteria(
 			taskId: currentTask.id,
 			jiraAcCount: jiraAc.length,
 			backlogAcCount: backlogAc.length,
+			jiraTicksKnown: !unknown,
 			operations: {
 				addAc: addAc.length,
 				removeAc: removeAc.length,
 				checkAc: checkAc.length,
+				uncheckAc: uncheckAc.length,
 			},
 		},
 		"Syncing acceptance criteria from Jira",
 	);
 
+	if (
+		addAc.length + removeAc.length + checkAc.length + uncheckAc.length ===
+		0
+	) {
+		return {};
+	}
 	return { addAc, removeAc, checkAc, uncheckAc };
 }
 

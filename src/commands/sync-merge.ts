@@ -7,8 +7,10 @@ import {
 	type MappedFieldState,
 } from "../utils/mapped-field-sync.ts";
 import {
+	criteriaDiffer,
 	mergeDescriptionWithAc,
 	type NormalizedPayload,
+	sameCriteria,
 	stripAcceptanceCriteriaFromDescription,
 } from "../utils/normalizer.ts";
 import { buildBacklogUpdates } from "./pull.ts";
@@ -60,11 +62,11 @@ function mergeableFields(fieldMappings: FieldMapping[]): BuiltinField[] {
 /**
  * A field's comparable value within a normalized payload. Descriptions are
  * compared without the acceptance criteria section Jira descriptions carry;
- * acceptance criteria are compared on their own.
+ * acceptance criteria are compared on their own (see sideChanges).
  */
 function comparable(
 	payload: Partial<NormalizedPayload> | null | undefined,
-	field: BuiltinField,
+	field: Exclude<BuiltinField, "acceptanceCriteria">,
 ): string {
 	if (!payload) return "";
 	switch (field) {
@@ -72,19 +74,23 @@ function comparable(
 			return stripAcceptanceCriteriaFromDescription(payload.description ?? "");
 		case "labels":
 			return JSON.stringify(payload.labels ?? []);
-		case "acceptanceCriteria":
-			return JSON.stringify(
-				(payload.acceptanceCriteria ?? []).map((ac) => ({
-					text: ac.text,
-					checked: ac.checked,
-				})),
-			);
 		default:
 			return payload[field] ?? "";
 	}
 }
 
 function sideChanges(state: MappedFieldState, field: BuiltinField) {
+	if (field === "acceptanceCriteria") {
+		// By text, and by tick only where both payloads know their ticks: a
+		// tick Jira's text cannot carry is not a change or a difference
+		const { current, base } = state;
+		return {
+			backlogChanged:
+				!base.backlog || !sameCriteria(current.backlog, base.backlog),
+			jiraChanged: !base.jira || !sameCriteria(current.jira, base.jira),
+			differ: criteriaDiffer(current.backlog, current.jira, base.backlog),
+		};
+	}
 	const backlogNow = comparable(state.current.backlog, field);
 	const jiraNow = comparable(state.current.jira, field);
 	return {

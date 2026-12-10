@@ -29175,6 +29175,7 @@ function normalizeBacklogTask(task, options) {
   return payload;
 }
 function normalizeJiraIssue(issue, options) {
+  const criteria = readAcceptanceCriteria(issue.description || "");
   const payload = {
     title: issue.summary.trim(),
     description: (issue.description || "").trim(),
@@ -29182,8 +29183,10 @@ function normalizeJiraIssue(issue, options) {
     priority: issue.priority?.toLowerCase(),
     labels: (issue.labels || []).map((l) => l.toLowerCase()).sort(),
     assignee: issue.assignee?.trim().toLowerCase(),
-    acceptanceCriteria: extractAcceptanceCriteria(issue.description || "")
+    acceptanceCriteria: criteria.criteria
   };
+  if (!criteria.ticksKnown)
+    payload.acceptanceCriteriaTicks = "unknown";
   if (options?.parentLinks ?? parentLinksEnabled()) {
     payload.parent = jiraParentValue(issue);
   }
@@ -29247,27 +29250,113 @@ ${implementationNotes.trim()}`;
   }
   return fullDescription;
 }
-function extractAcceptanceCriteria(description) {
-  const criteria = [];
-  const acMatch = description.match(/acceptance criteria:?\s*([\s\S]*?)(?=\n\n|$)/i);
-  if (!acMatch)
-    return criteria;
-  const acSection = acMatch[1];
-  const lines = acSection.split(`
+function acceptanceCriteriaLines(description) {
+  const text = description.replace(/\r\n?/g, `
 `);
+  const ownLine = AC_HEADING_LINE.exec(text);
+  const heading = ownLine ?? AC_HEADING_INLINE.exec(text);
+  if (!heading)
+    return null;
+  const lines = [];
+  const rest = text.slice(heading.index + heading[0].length);
+  for (const line of rest.split(`
+`)) {
+    if (!line.trim()) {
+      if (lines.length > 0)
+        break;
+      continue;
+    }
+    if (AC_SECTION_END.test(line))
+      break;
+    lines.push(line);
+  }
+  return { lines, ownLine: ownLine !== null };
+}
+function parseCriterionLine(line) {
+  const box = line.match(/^\s*(?:[-*•+]\s*)?\[([xX ])\]\s*(.*)$/);
+  if (box) {
+    return { kind: box[1] === " " ? "unticked" : "ticked", text: box[2] };
+  }
+  const wikiTicked = line.match(/^\s*[-*] x (.*)$/);
+  if (wikiTicked)
+    return { kind: "ticked", text: wikiTicked[1] };
+  const wikiUnticked = line.match(/^\s*[-*] {3}(\S.*)$/);
+  if (wikiUnticked)
+    return { kind: "unticked", text: wikiUnticked[1] };
+  const bullet = line.match(/^\s*(?:[-•]\s*|[*+]\s+)(.+)$/);
+  if (bullet)
+    return { kind: "bullet", text: bullet[1] };
+  return { kind: "text", text: line };
+}
+function joinTextNodeLines(lines) {
+  const joined = [];
   for (const line of lines) {
-    const checkedMatch = line.match(/^[\s-]*\[x\]\s*(.+)/i);
-    const uncheckedMatch = line.match(/^[\s-]*\[ \]\s*(.+)/i);
-    const bulletMatch = line.match(/^[\s-]*[*•-]\s*(.+)/);
-    if (checkedMatch) {
-      criteria.push({ text: checkedMatch[1].trim(), checked: true });
-    } else if (uncheckedMatch) {
-      criteria.push({ text: uncheckedMatch[1].trim(), checked: false });
-    } else if (bulletMatch) {
-      criteria.push({ text: bulletMatch[1].trim(), checked: false });
+    const previous = joined.at(-1);
+    if (previous !== undefined && (/\s$/.test(previous) || /^\s/.test(line) || /^[.,;:!?)\]]/.test(line))) {
+      joined[joined.length - 1] = previous + line;
+    } else {
+      joined.push(line);
     }
   }
-  return criteria;
+  return joined;
+}
+function cleanCriterionText(text) {
+  return text.trim().replace(/(?:\s*-)+$/, "").trim();
+}
+function readAcceptanceCriteria(description) {
+  const section = acceptanceCriteriaLines(description);
+  if (!section)
+    return { criteria: [], ticksKnown: true };
+  const { lines, ownLine } = section;
+  const parsed = lines.map(parseCriterionLine);
+  const listed = parsed.filter((line) => line.kind !== "text");
+  if (listed.length > 0) {
+    const criteria = listed.map((line) => ({
+      text: cleanCriterionText(line.text),
+      checked: line.kind === "ticked"
+    })).filter((ac) => ac.text.length > 0);
+    return {
+      criteria,
+      ticksKnown: listed.every((line) => line.kind !== "bullet")
+    };
+  }
+  if (!ownLine)
+    return { criteria: [], ticksKnown: true };
+  const criteria = joinTextNodeLines(lines).map((line) => ({ text: cleanCriterionText(line), checked: false })).filter((ac) => ac.text.length > 0);
+  return { criteria, ticksKnown: criteria.length === 0 };
+}
+function criterionKey(text, loose = false) {
+  let key = text;
+  if (loose) {
+    key = key.replace(/\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/\*\*|__|`/g, "");
+  }
+  return cleanCriterionText(key.replace(/\s+/g, " "));
+}
+function ticksUnknown(...sides) {
+  return sides.some((side) => side.acceptanceCriteriaTicks === "unknown");
+}
+function sameCriteria(a, b) {
+  const left = a.acceptanceCriteria ?? [];
+  const right = b.acceptanceCriteria ?? [];
+  if (left.length !== right.length)
+    return false;
+  const unknown = ticksUnknown(a, b);
+  return left.every((ac, i) => criterionKey(ac.text, unknown) === criterionKey(right[i].text, unknown) && (unknown || ac.checked === right[i].checked));
+}
+function criteriaDiffer(backlog, jira, backlogBase) {
+  if (!sameCriteria(backlog, jira))
+    return true;
+  return ticksUnknown(jira) && !!backlogBase && ticksChanged(backlog, backlogBase);
+}
+function ticksChanged(current, base) {
+  const baseTicks = new Map;
+  for (const ac of base.acceptanceCriteria ?? []) {
+    baseTicks.set(criterionKey(ac.text), ac.checked);
+  }
+  return (current.acceptanceCriteria ?? []).some((ac) => {
+    const before = baseTicks.get(criterionKey(ac.text));
+    return before !== undefined && before !== ac.checked;
+  });
 }
 function computeHash(payload) {
   const stable = {
@@ -29310,9 +29399,8 @@ function comparePayloads(a, b) {
   if (JSON.stringify(a.labels) !== JSON.stringify(b.labels)) {
     changes.push("labels");
   }
-  if (JSON.stringify(a.acceptanceCriteria) !== JSON.stringify(b.acceptanceCriteria)) {
+  if (!sameCriteria(a, b))
     changes.push("acceptanceCriteria");
-  }
   const mappedKeys = new Set([
     ...Object.keys(a.mappedFields ?? {}),
     ...Object.keys(b.mappedFields ?? {})
@@ -29333,9 +29421,9 @@ function normalizeDescriptionWhitespace(text) {
 function backlogDescriptionForJira(task) {
   return task.acceptanceCriteria ? mergeDescriptionWithAc(task.description || "", task.acceptanceCriteria, task.implementationPlan, task.implementationNotes) : task.description || "";
 }
-function compareSides(backlog, jira, backlogJiraDescription) {
+function compareSides(backlog, jira, backlogJiraDescription, backlogBase) {
   const sameAssignee = backlog.assignee === jira.assignee || !!backlog.assignee && !!jira.assignee && mapJiraUserToBacklog(jira.assignee)?.toLowerCase() === backlog.assignee;
-  return comparePayloads({
+  const differing = comparePayloads({
     ...backlog,
     description: normalizeDescriptionWhitespace(backlogJiraDescription ?? backlog.description)
   }, {
@@ -29343,8 +29431,12 @@ function compareSides(backlog, jira, backlogJiraDescription) {
     description: normalizeDescriptionWhitespace(jira.description),
     assignee: sameAssignee ? backlog.assignee : jira.assignee
   });
+  if (!differing.includes("acceptanceCriteria") && criteriaDiffer(backlog, jira, backlogBase)) {
+    differing.push("acceptanceCriteria");
+  }
+  return differing;
 }
-var CANONICAL_STATUS_TOKENS;
+var CANONICAL_STATUS_TOKENS, AC_HEADING_LINE, AC_HEADING_INLINE, AC_SECTION_END;
 var init_normalizer = __esm(() => {
   init_assignee_mapping();
   init_field_mapping();
@@ -29355,6 +29447,9 @@ var init_normalizer = __esm(() => {
     "to do": "todo",
     "in progress": "in_progress"
   };
+  AC_HEADING_LINE = /^[ \t#*_]*acceptance criteria[ \t]*:?[ \t*_]*$/im;
+  AC_HEADING_INLINE = /acceptance criteria:?/i;
+  AC_SECTION_END = /^[ \t#*_]*(?:implementation plan|implementation notes|definition of done)[ \t]*:?[ \t*_]*$/i;
 });
 
 // src/utils/mapped-field-sync.ts
@@ -32955,7 +33050,8 @@ backlog-jira configure --step status
 The plugin can sync acceptance criteria between Backlog.md and Jira:
 
 - Backlog.md uses \`- [ ] #N criterion\` format
-- Jira uses subtasks or checklist custom field (if available)
+- Jira holds them in the issue description, as a task list under \`Acceptance Criteria:\`
+- Ticks are not read back from Jira text that cannot carry them (Jira Cloud descriptions as MCP Atlassian returns them, plain bullets): the task keeps its ticks, and a tick-only difference is never a Jira change. Tick criteria in Backlog (\`backlog task edit <id> --check-ac <n>\`) and push; criteria text added, removed or edited in Jira is still pulled
 - Enable with: \`backlog-jira configure --non-interactive --enable-annotations\`
 
 ## Best Practices
@@ -34072,7 +34168,7 @@ function classifySyncState(currentBacklogHash, currentJiraHash, backlogSnapshot,
   if (!currentPayloads || result.state === "InSync" || result.state === "Unknown") {
     return result;
   }
-  const differing = compareSides(currentPayloads.backlog, currentPayloads.jira, options?.backlogJiraDescription);
+  const differing = compareSides(currentPayloads.backlog, currentPayloads.jira, options?.backlogJiraDescription, backlogSnapshot ? parseSnapshotPayload(backlogSnapshot) : null);
   if (differing.length > 0)
     return result;
   logger.debug({ classified: result.state }, "Both sides hold the same content; snapshots are stale");
@@ -34252,8 +34348,6 @@ function getMappingDirections(fieldMappings, sprintMapping) {
 }
 function applyMappingDirections(current, backlogSnapshot, jiraSnapshot, directions, changed) {
   const result = { ...changed, restorePull: false, restorePush: false };
-  if (directions.size === 0)
-    return result;
   const changedKeys = (payload, snapshot) => {
     const base = parseSnapshotPayload(snapshot);
     return base ? comparePayloads(payload, base) : null;
@@ -34730,38 +34824,53 @@ function applyMappedFrontmatter(taskId, issue, fieldMappings) {
   }
 }
 function syncAcceptanceCriteria(issue, currentTask) {
-  const jiraAc = normalizeJiraIssue(issue).acceptanceCriteria;
+  const read = readAcceptanceCriteria(issue.description || "");
+  const jiraAc = read.criteria;
   const backlogAc = currentTask.acceptanceCriteria || [];
-  if (JSON.stringify(jiraAc) === JSON.stringify(backlogAc)) {
-    return {};
-  }
+  const unknown = !read.ticksKnown;
+  const key = (text) => criterionKey(text, unknown);
   const addAc = [];
   const removeAc = [];
   const checkAc = [];
   const uncheckAc = [];
-  if (jiraAc.length !== backlogAc.length || JSON.stringify(jiraAc) !== JSON.stringify(backlogAc)) {
+  const sameTexts = jiraAc.length === backlogAc.length && jiraAc.every((ac, i) => key(ac.text) === key(backlogAc[i].text));
+  if (sameTexts) {
+    if (!unknown) {
+      for (let i = 0;i < jiraAc.length; i++) {
+        if (jiraAc[i].checked === backlogAc[i].checked)
+          continue;
+        (jiraAc[i].checked ? checkAc : uncheckAc).push(i + 1);
+      }
+    }
+  } else {
     for (let i = backlogAc.length;i > 0; i--) {
       removeAc.push(i);
     }
-    for (const ac of jiraAc) {
-      addAc.push(ac.text);
-    }
-    for (let i = 0;i < jiraAc.length; i++) {
-      if (jiraAc[i].checked) {
+    const unmatched = [...backlogAc];
+    jiraAc.forEach((ac, i) => {
+      const found = unmatched.findIndex((b) => key(b.text) === key(ac.text));
+      const kept = found >= 0 ? unmatched.splice(found, 1)[0] : undefined;
+      addAc.push(kept ? kept.text : ac.text);
+      const checked = unknown ? kept?.checked ?? false : ac.checked;
+      if (checked)
         checkAc.push(i + 1);
-      }
-    }
+    });
   }
   logger.debug({
     taskId: currentTask.id,
     jiraAcCount: jiraAc.length,
     backlogAcCount: backlogAc.length,
+    jiraTicksKnown: !unknown,
     operations: {
       addAc: addAc.length,
       removeAc: removeAc.length,
-      checkAc: checkAc.length
+      checkAc: checkAc.length,
+      uncheckAc: uncheckAc.length
     }
   }, "Syncing acceptance criteria from Jira");
+  if (addAc.length + removeAc.length + checkAc.length + uncheckAc.length === 0) {
+    return {};
+  }
   return { addAc, removeAc, checkAc, uncheckAc };
 }
 async function importJiraIssue(jiraKey, context) {
@@ -36005,16 +36114,19 @@ function comparable(payload, field) {
       return stripAcceptanceCriteriaFromDescription(payload.description ?? "");
     case "labels":
       return JSON.stringify(payload.labels ?? []);
-    case "acceptanceCriteria":
-      return JSON.stringify((payload.acceptanceCriteria ?? []).map((ac) => ({
-        text: ac.text,
-        checked: ac.checked
-      })));
     default:
       return payload[field] ?? "";
   }
 }
 function sideChanges4(state, field) {
+  if (field === "acceptanceCriteria") {
+    const { current, base } = state;
+    return {
+      backlogChanged: !base.backlog || !sameCriteria(current.backlog, base.backlog),
+      jiraChanged: !base.jira || !sameCriteria(current.jira, base.jira),
+      differ: criteriaDiffer(current.backlog, current.jira, base.backlog)
+    };
+  }
   const backlogNow = comparable(state.current.backlog, field);
   const jiraNow = comparable(state.current.jira, field);
   return {
